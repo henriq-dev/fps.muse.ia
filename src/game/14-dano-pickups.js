@@ -12,7 +12,8 @@ function damagePlayer(dmg,fromPos,attackerType){
       attackerType==="launcher")?"self":attackerType;
   /* dificuldade escolhida (v1.2.2) × pressão da arena limitada
      (v1.4.1; 0 no desafio do dia/código BH2/tutorial) */
-  dmg=scaledDamageTaken(dmg,runDifficulty,currentPressureLevel());
+  dmg=scaledDamageTaken(dmg,runDifficulty,currentPressureLevel())*
+    modEnemyDamageMultiplier(attackerType);
   /* causa predominante (v1.3.9): soma só o dano efetivo (sem
      overkill) por fonte, pra tela de game over */
   recordDamageTaken(runDamageTaken,attackerType,dmg,player.hp);
@@ -49,10 +50,18 @@ function updatePickups(dt){
     var p=pickups[i];
     p.t+=dt;p.life-=dt;
     var d=dist2D(p.x,p.z,player.pos.x,player.pos.z);
-    if(mode==="playing"&&d<3.1&&d>0.01){
-      var pull=(3.1-d)*2.6*dt;
-      p.x+=(player.pos.x-p.x)/d*pull;
-      p.z+=(player.pos.z-p.z)/d*pull;
+    /* coop local (v1.5.2): pickup também é do P2 — ímã e
+       coleta vão pro técnico mais próximo dos dois */
+    var coopNear=typeof coopP2Alive==="function"&&coopP2Alive()
+      ?dist2D(p.x,p.z,coopP2.pos.x,coopP2.pos.z):Infinity;
+    var byCoop=coopNear<d;
+    var nearD=byCoop?coopNear:d;
+    var nearX=byCoop?coopP2.pos.x:player.pos.x;
+    var nearZ=byCoop?coopP2.pos.z:player.pos.z;
+    if(mode==="playing"&&nearD<3.1&&nearD>0.01){
+      var pull=(3.1-nearD)*2.6*dt;
+      p.x+=(nearX-p.x)/nearD*pull;
+      p.z+=(nearZ-p.z)/nearD*pull;
     }
     p.mesh.position.set(p.x,0.95+Math.sin(p.t*2.6)*0.16,p.z);
     p.mesh.rotation.y+=dt*2.1;
@@ -62,8 +71,8 @@ function updatePickups(dt){
       spawnParticles(p.x,1.45,p.z,1,0xffffff,0.14,0.8,-0.7,0.5);
     if(p.type==="rare"&&rollPerFrame(0.35,dt))
       spawnParticles(p.x,1.1,p.z,2,0xffe066,0.7,0.7,1.6,0.9);
-    if(mode==="playing"&&d<1.25){
-      collectPickup(p);
+    if(mode==="playing"&&nearD<1.25){
+      collectPickup(p,byCoop);
       releasePickup(p);pickups.splice(i,1);
     }else if(p.life<=0){
       releasePickup(p);pickups.splice(i,1);
@@ -80,7 +89,7 @@ function updatePickups(dt){
     }
   }
 }
-function collectPickup(p){
+function collectPickup(p,byCoop){
   if(p.type==="rare"){
     /* núcleo do chefão (v1.2.9): turbina a arma equipada */
     spawnParticles(p.x,1.2,p.z,42,0xffe066,3.6,0.9,2.5,1.8);
@@ -95,6 +104,15 @@ function collectPickup(p){
       if(mission.progress>=mission.target)completeMission();
     }else feed("Peça de reposição <b>coletada</b>");
     addScore(60);
+  }else if(p.type==="pamonha"&&byCoop){
+    /* pamonha do P2 cura o P2 (coop, v1.5.2) */
+    var healed2=Math.min(38,coopP2.maxHp-coopP2.hp);
+    coopP2.hp+=healed2;
+    AudioSys.pickup(p);
+    feed("👥 Pamonha do P2 <b>+"+Math.round(healed2)+
+      " de vida</b>");
+    spawnParticlesKind("heal",p.x,1.1,p.z,26,0xa78bfa,2.6,0.8);
+    addScore(25);
   }else if(p.type==="pamonha"){
     var healed=Math.min(38,player.maxHp-player.hp);
     player.hp+=healed;healVinLevel=1;

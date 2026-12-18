@@ -670,6 +670,8 @@ document.addEventListener("keydown",function(ev){
    desafio de outra data não grava recorde do dia e capítulo
    de desafio não avança o progresso salvo da história. */
 function beginReplayRecording(){
+  /* mod/coop isolados: sem replay nem código BH2 (v1.5.2) */
+  if(runIsolated()){replayRec=null;return;}
   replayRec={meta:{mode:runMode,difficulty:runDifficulty,
       seed:runSeed,dateKey:runMode==="daily"?runDailyKey:"",
       chapter:runMode==="story"?runStoryChapter:0,
@@ -1137,6 +1139,163 @@ function syncDiagUI(){
      acima continua refletindo a configuração, sem mudar de valor */
   $("diagOv").classList.toggle("on",on&&mode==="playing");
 }
+/* Item 54, fatia 1 (v1.5.0): apresentação + mod JSON.
+   Apresentação mexe só em classe do body (CSS esconde HUD/
+   toque e mostra letterbox jogando); não pausa, não solta
+   Pointer Lock e não toca na cena. Mod fica em memória,
+   fora do save, e só troca pelo menu — a partida em curso
+   usa runMod congelado no startGame. */
+function syncPresentationUI(){
+  document.body.classList.toggle("presentationMode",
+    !!presentationMode);
+  document.querySelectorAll('[data-action="presentation"]')
+    .forEach(function(btn){
+      btn.classList.toggle("on",!!presentationMode);
+      btn.textContent="◉ Apresentação: "+
+        (presentationMode?"ligada":"desligada");
+      btn.setAttribute("aria-pressed",
+        presentationMode?"true":"false");
+    });
+  var exit=$("presentationExit");
+  if(exit)exit.setAttribute("aria-hidden",
+    presentationMode&&mode==="playing"?"false":"true");
+  return presentationMode;
+}
+function setPresentationMode(on){
+  presentationMode=!!on;
+  syncPresentationUI();
+  return presentationMode;
+}
+function togglePresentationMode(){
+  return setPresentationMode(!presentationMode);
+}
+function modStatus(msg,kind){
+  var el=$("modStatus");
+  if(!el)return;
+  el.textContent=msg||"";
+  el.className="backupStatus"+(kind?" "+kind:"");
+}
+function syncModUI(){
+  var active=sessionModActive();
+  var summary=$("modSummary");
+  if(summary)summary.textContent=active
+    ?"🧩 MOD JSON DA SESSÃO · "+sessionMod.name.toUpperCase()
+    :"🧩 MOD JSON DA SESSÃO · NENHUM ATIVO";
+  var line=$("modActiveLine");
+  if(line){
+    line.hidden=!active;
+    line.textContent=active
+      ?"Ativo na próxima partida: "+
+        modConfigSummary(sessionMod)+
+        ". Partida de laboratório: sem recorde, ranking, "+
+        "história, conquistas ou código BH2."
+      :"";
+  }
+  var remove=$("modRemoveBtn");
+  if(remove)remove.disabled=!active;
+  return active;
+}
+function applySessionModFromText(text){
+  if(mode!=="menu"){
+    modStatus("Mod só troca pelo menu; a partida em curso "+
+      "mantém o mod congelado dela.","err");
+    return {ok:false};
+  }
+  var parsed=parseModConfig(text);
+  if(!parsed.ok){
+    modStatus(parsed.error,"err");
+    AudioSys.init();AudioSys.shopDeny();
+    return parsed;
+  }
+  sessionMod=cloneModConfig(parsed.config);
+  syncModUI();
+  var warn=parsed.warnings&&parsed.warnings.length
+    ?" Avisos: "+parsed.warnings.join("; ")+".":"";
+  modStatus(sessionModActive()
+    ?"Mod aplicado nesta sessão: "+
+      modConfigSummary(sessionMod)+
+      ". Vale da próxima partida e some ao fechar a aba."+warn
+    :"JSON válido, mas todos os multiplicadores estão em "+
+      "1x: nenhum mod ativo."+warn,"ok");
+  AudioSys.init();AudioSys.swap();
+  return parsed;
+}
+function removeSessionMod(){
+  if(mode!=="menu")return false;
+  sessionMod=defaultModConfig();
+  syncModUI();
+  modStatus("Mod removido. A próxima partida volta aos "+
+    "números de sempre e volta a valer recorde.","ok");
+  AudioSys.init();AudioSys.swap();
+  return true;
+}
+/* Item 54, fatia 3 (v1.5.2): coop local de sessão. Só
+   troca pelo menu, igual ao mod: a partida em curso usa o
+   runCoop congelado no startGame. Nada vai pro save. */
+function coopStatus(msg,kind){
+  var el=$("coopStatus");
+  if(!el)return;
+  el.textContent=msg||"";
+  el.className="backupStatus"+(kind?" "+kind:"");
+}
+function syncCoopUI(){
+  var summary=$("coopSummary");
+  if(summary)summary.textContent=sessionCoop
+    ?"👥 COOP LOCAL · LIGADO NESTA SESSÃO"
+    :"👥 COOP LOCAL · DESLIGADO";
+  var btn=$("coopToggleBtn");
+  if(btn){
+    btn.classList.toggle("on",!!sessionCoop);
+    btn.setAttribute("aria-pressed",
+      sessionCoop?"true":"false");
+    btn.textContent=sessionCoop
+      ?"👥 Desligar coop":"👥 Ligar coop nesta sessão";
+  }
+  return sessionCoop;
+}
+function setSessionCoop(on){
+  if(mode!=="menu"){
+    coopStatus("Coop só troca pelo menu; a partida em "+
+      "curso mantém o coop congelado dela.","err");
+    return false;
+  }
+  sessionCoop=!!on;
+  syncCoopUI();
+  coopStatus(sessionCoop
+    ?"Coop ligado: o P2 entra na próxima partida (setas + "+
+      ". atira + / dash + Enter pula, ou o segundo "+
+      "controle). Some ao fechar a aba e não toca recorde."
+    :"Coop desligado. A próxima partida volta ao solo "+
+      "valendo recorde.","ok");
+  AudioSys.init();AudioSys.swap();
+  return sessionCoop;
+}
+/* Item 54, fatia 2 (v1.5.1): status do procedural/worker
+   na caixa do menu. Só leitura: layout e pré-cálculo são
+   automáticos pela seed, sem botão pra quebrar. */
+function syncProceduralUI(){
+  var el=$("proceduralStatus");
+  if(!el)return false;
+  /* o rótulo lê o layout EFETIVAMENTE aplicado no mapa
+     (menu/game over restauram o original mesmo com a seed
+     da partida anterior ainda na memória) */
+  var seed=layoutAppliedSeeds[currentMap];
+  el.textContent=
+    (seed===null
+      ?"Layout atual: ORIGINAL (menu/tutorial). "
+      :"Layout aplicado: "+
+        layoutVariantCode(seed,currentMap)+" · ")+
+    (computeStats.disabled
+      ?"Worker desligado nesta sessão ("+
+        computeStats.reason+"): plano de onda e layout "+
+        "são calculados na hora, com o mesmo resultado."
+      :"Worker de pré-cálculo: "+computeStats.done+"/"+
+        computeStats.sent+" jobs prontos"+
+        (computeStats.lastMs
+          ?" · último em "+computeStats.lastMs+" ms":"")+
+        " · fallback síncrono "+computeStats.fallback+"x.");
+  return true;
+}
 function updateSettingsUI(){
   document.querySelectorAll("[data-setting]").forEach(function(inp){
     var key=inp.getAttribute("data-setting");
@@ -1203,6 +1362,10 @@ function updateSettingsUI(){
     btn.textContent=label[0]+(on?label[1]:label[2]);
   });
   syncDiagUI();
+  syncPresentationUI();
+  syncModUI();
+  syncCoopUI();
+  syncProceduralUI();
   syncTutorialButtons();
   /* controles personalizáveis (v1.3.0): ajuda/HUD, grade de
      teclas, layout dos botões e arma da sensibilidade */
@@ -1314,6 +1477,34 @@ document.querySelectorAll("[data-setting-toggle]").forEach(function(btn){
 });
 document.querySelectorAll('[data-action="fullscreen"]').forEach(function(btn){
   btn.addEventListener("click",toggleFullscreen);
+});
+document.querySelectorAll('[data-action="presentation"]')
+  .forEach(function(btn){
+    btn.addEventListener("click",function(){
+      togglePresentationMode();btn.blur();
+      AudioSys.init();if(mode!=="paused")AudioSys.swap();
+    });
+  });
+$("presentationExit").addEventListener("click",function(){
+  setPresentationMode(false);this.blur();
+});
+$("modTemplateBtn").addEventListener("click",function(){
+  var input=$("modJsonInput");
+  if(input){input.value=modTemplateText();input.focus();}
+  modStatus("Modelo preenchido. Ajusta os multiplicadores "+
+    "e aperta Aplicar nesta sessão.","");
+  this.blur();
+});
+$("modApplyBtn").addEventListener("click",function(){
+  var input=$("modJsonInput");
+  applySessionModFromText(input?input.value:"");
+  this.blur();
+});
+$("modRemoveBtn").addEventListener("click",function(){
+  removeSessionMod();this.blur();
+});
+$("coopToggleBtn").addEventListener("click",function(){
+  setSessionCoop(!sessionCoop);this.blur();
 });
 $("soundBtnMenu").addEventListener("click",toggleSound);
 $("soundBtnPause").addEventListener("click",toggleSound);

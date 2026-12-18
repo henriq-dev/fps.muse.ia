@@ -395,8 +395,95 @@ function runBootProbe(doneCb){
           graphicsProfileDef(graphicsProfile).shadowMap;
       qualitySetting=prevQuality;settings.bloom=prevBloom;
       applyQuality();
+      /* fatia 2 dos draws (v1.4.8): vidros/barris instanciados
+         por mapa e bloom com mips cortados; quebrar/restaurar
+         sincroniza a escala da instância sem tocar no estado
+         de jogo (flag volta ao original no fim) */
+      var interOk=interactableStats.glass===glassPanes.length&&
+        interactableStats.barrels===barrels.length&&
+        interactableStats.drawsAfter<
+          interactableStats.drawsBefore&&
+        interactableInstanceSets.length===
+          interactableStats.sets;
+      var syncOk=false;
+      if(glassPanes.length){
+        var gp0=glassPanes.filter(function(g){
+          return g.map===currentMap;})[0]||glassPanes[0];
+        var entry0=null,set0=null;
+        interactableInstanceSets.forEach(function(set){
+          set.entries.forEach(function(en){
+            if(en.ent===gp0&&!entry0){
+              entry0=en;set0=set;}});});
+        if(entry0){
+          var idx0=set0.entries.indexOf(entry0);
+          var elem0=set0.mesh.instanceMatrix.array;
+          gp0.broken=true;syncInteractableInstances();
+          var zeroOk=elem0[idx0*16]===0&&
+            elem0[idx0*16+5]===0;
+          gp0.broken=false;syncInteractableInstances();
+          syncOk=zeroOk&&elem0[idx0*16]!==0;
+        }
+      }
+      var mipsOk=!bloomPass||
+        bloomPass.nMips===CONFIG.render.bloom.mips;
+      /* fatia 3 dos draws (v1.4.9): batch de escopo do
+         inimigo (papel por vértice + vivo por instância) e
+         fusão de papel de skin da arma; flash/alfa escritos
+         em e.mats aparecem nos atributos após o sync, e a
+         skin recolorir/restaurar vale pros batches de papel */
+      var scopeOk=(dynamicBatchStats.enemyScopeSets||0)>0&&
+        dynamicBatchStats.weaponRoleBatches>0;
+      var scopeSyncOk=false;
+      if(allEnemyEntities.length){
+        var sample2=allEnemyEntities[0];
+        var prevVis=sample2.group.visible;
+        var prevEm=sample2.mats.body.emissive.getHex();
+        var prevEi=sample2.mats.body.emissiveIntensity;
+        var prevOp=sample2.mats.body.opacity;
+        sample2.group.visible=true;
+        sample2.mats.body.emissive.setHex(0xff6644);
+        sample2.mats.body.emissiveIntensity=1.6;
+        sample2.mats.body.opacity=0.5;
+        syncEnemyInstances();
+        enemyInstanceSets.forEach(function(set){
+          if(!set.enemyScope||scopeSyncOk)return;
+          var has= set.entries.some(function(en){
+            return en.entity===sample2;});
+          if(!has)return;
+          var flashArr=set.mesh.geometry
+            .getAttribute("aFlash").array;
+          var bodyArr=set.mesh.geometry
+            .getAttribute("aBody").array;
+          for(var fi=0;fi<set.mesh.count;fi++){
+            if(Math.abs(bodyArr[fi*4+3]-0.5)<1e-6&&
+               flashArr[fi*3]>0.5)scopeSyncOk=true;
+          }
+        });
+        sample2.mats.body.emissive.setHex(prevEm);
+        sample2.mats.body.emissiveIntensity=prevEi;
+        sample2.mats.body.opacity=prevOp;
+        sample2.group.visible=prevVis;
+        syncEnemyInstances();
+      }
+      var roleEntries=skinMatEntries.filter(function(en){
+        return !!en.baseColor;});
+      var skinOk=roleEntries.length>0;
+      if(skinOk&&!(typeof rareWeapon!=="undefined"&&
+          rareWeapon.kind)){
+        applySkin("neon");
+        skinOk=roleEntries.every(function(en){
+          return en.mat.color.getHex()===
+            CONFIG.skins.defs.neon.colors[en.role];});
+        applySkin("padrao");
+        skinOk=skinOk&&roleEntries.every(function(en){
+          return Math.abs(en.mat.color.r-en.baseColor.r)<1e-6&&
+            Math.abs(en.mat.color.g-en.baseColor.g)<1e-6&&
+            Math.abs(en.mat.color.b-en.baseColor.b)<1e-6;});
+        applySkin(settings.skinEquipped);
+      }
       next(aoOk&&beamsOk&&beamsLowOk&&fxOk&&bloomOffOk&&
-        profileOk,
+        profileOk&&interOk&&syncOk&&mipsOk&&scopeOk&&
+        scopeSyncOk&&skinOk,
         "ao/mapa="+visual4Stats.aoPerMap.join("/")+
         " feixes/mapa="+visual4Stats.beamsPerMap.join("/")+
         " feixe baixo=0:"+beamsLowOk+
@@ -406,7 +493,14 @@ function runBootProbe(doneCb){
         " plasma "+plasmaMesh.count+" contato "+
         contactShadowMesh.count+")"+
         " bloom desligável="+bloomOffOk+
-        " perfil="+graphicsProfile);
+        " perfil="+graphicsProfile+
+        " interativos="+interactableStats.drawsBefore+"→"+
+        interactableStats.drawsAfter+" draws sync="+syncOk+
+        " mips="+(bloomPass?bloomPass.nMips:"-")+
+        " escopo inimigo="+(dynamicBatchStats.enemyScopeSets||0)+
+        " conjuntos sync="+scopeSyncOk+
+        " papel arma="+dynamicBatchStats.weaponRoleBatches+
+        " batches skin="+skinOk);
     }],
     ["pausa-retomada","Pausa e retomada",function(next){
       pauseGame();
@@ -422,6 +516,202 @@ function runBootProbe(doneCb){
           " ("+pressureLabel(pressureState.level)+
           "), mode após retomar="+mode);
       },300);
+    }],
+    ["apresentacao-mod-json",
+     "Apresentação limpa e mod JSON de sessão (v1.5.0)",
+     function(next){
+      /* palco isolado: guarda sessão/partida/pontos e restaura
+         tudo no fim; mod de teste não entra no save nem vira
+         recorde (guardas conferidos aqui e no smoke estático) */
+      var prevSession=sessionMod,prevRun=runMod;
+      var prevPresentation=presentationMode;
+      var score0=score,combo0={count:comboState.count,
+        timer:comboState.timer,best:comboState.best};
+      var parsed=parseModConfig(JSON.stringify({
+        format:"bug-hunter-mod",version:1,name:"Probe",
+        multipliers:{weaponDamage:2,enemyHp:2,
+          enemySpeed:1.5,enemyDamage:0,score:2}}));
+      sessionMod=parsed.ok?cloneModConfig(parsed.config)
+        :defaultModConfig();
+      runMod=cloneModConfig(sessionMod);
+      setPresentationMode(true);
+      var presOk=document.body.classList
+          .contains("presentationMode")&&
+        window.getComputedStyle($("presentationExit"))
+          .pointerEvents==="auto"&&mode==="playing";
+      clearEntities();spawnQueue=["bug"];spawnTimer=1e9;
+      var e=spawnEnemy("bug",null,
+        {x:player.pos.x,z:player.pos.z-6,map:currentMap});
+      var hpBase=scaledEnemyHp(e.def.hp,
+        hpScaleForWave(wave,false),runDifficulty,0);
+      var hpOk=e.maxHp===Math.max(1,Math.round(hpBase*2));
+      var speedRatio=e.speed/(e.def.speed*
+        speedScaleForWave(wave));
+      var speedOk=speedRatio>=1.34&&speedRatio<=1.69;
+      comboState.count=0;comboState.timer=0;
+      var scoreBefore=score;
+      addScore(100);
+      var scoreOk=score-scoreBefore===200;
+      player.hp=50;damageGraceUntil=0;
+      damagePlayer(10,null,"bug");
+      var dmgOk=player.hp===50&&
+        modMultiplier("weaponDamage")===2&&
+        modEnemyDamageMultiplier("bug")===0&&
+        modEnemyDamageMultiplier("barrel")===1;
+      var guardOk=recordNormalBest()===false&&
+        recordDailyScore()===false&&
+        commitRunStats()===false&&!pressureActive();
+      clearEntities();spawnQueue=["bug"];spawnTimer=1e9;
+      score=score0;comboState.count=combo0.count;
+      comboState.timer=combo0.timer;
+      comboState.best=combo0.best;
+      sessionMod=prevSession;runMod=prevRun;
+      setPresentationMode(prevPresentation);
+      syncModUI();updateHUD();
+      next(parsed.ok&&presOk&&hpOk&&speedOk&&scoreOk&&
+        dmgOk&&guardOk,
+        "apresentação="+presOk+" hp "+hpBase+"→"+
+        Math.round(hpBase*2)+" velocidade×"+
+        speedRatio.toFixed(2)+" pontos+200="+scoreOk+
+        " dano inimigo 0="+dmgOk+" guardas="+guardOk);
+    }],
+    ["procedural-worker",
+     "Arena procedural semeada e worker com fallback (v1.5.1)",
+     function(next){
+      /* palco: seed fixa conhecida, layout aplicado no mapa
+         atual, determinismo conferido reaplicando do zero e
+         worker provado pelo job real — ou pelo fallback
+         síncrono idêntico, se a thread não existir aqui */
+      var prevSeed=runSeed,prevMode=runMode;
+      runMode="normal";runSeed=123456;
+      var map=currentMap;
+      var key="layout:"+runSeed+":"+map;
+      delete layoutCache[key];
+      layoutAppliedSeeds[map]=null;
+      applyCurrentLayout(map);
+      var offsets1=JSON.stringify(layoutCache[key]||[]);
+      var items=layoutItemsForMap(map);
+      var moved=0,syncOk=items.length>0;
+      items.forEach(function(it,i){
+        var o=(layoutCache[key]||[])[i]||{dx:0,dz:0};
+        if(o.dx||o.dz)moved++;
+        if(Math.abs(it.ent.x-(it.x+o.dx))>1e-9||
+           Math.abs(it.ent.z-(it.z+o.dz))>1e-9||
+           Math.abs(it.ent.group.position.x-it.ent.x)>1e-9||
+           Math.abs(it.ent.collider.x-it.ent.x)>1e-9||
+           Math.abs(it.ent.collider.z-it.ent.z)>1e-9)
+          syncOk=false;
+      });
+      restoreOriginalLayout();
+      var restored=items.every(function(it){
+        return it.ent.x===it.x&&it.ent.z===it.z;});
+      delete layoutCache[key];
+      layoutAppliedSeeds[map]=null;
+      applyCurrentLayout(map);
+      var deterministic=
+        JSON.stringify(layoutCache[key]||[])===offsets1;
+      var waveProbe=wave+3;
+      var syncPlan=computeWavePlanSync(waveProbe);
+      var finished=false;
+      function finish(workerOk,workerDetail){
+        if(finished)return;
+        finished=true;
+        /* devolve a partida do probe ao estado dela */
+        runSeed=prevSeed;runMode=prevMode;
+        layoutAppliedSeeds[map]=null;
+        applyCurrentLayout(map);
+        resetInteractables();
+        syncProceduralUI();
+        next(syncOk&&restored&&deterministic&&moved>0&&
+          workerOk,
+          "layout "+layoutVariantCode(123456,map)+
+          " movidos="+moved+"/"+items.length+
+          " grupo/colisor="+syncOk+" restaura="+restored+
+          " determinístico="+deterministic+" · "+
+          workerDetail);
+      }
+      var sent=postComputeJob("wavePlan",
+        "probe:plan:"+waveProbe+":"+Date.now(),
+        {wave:waveProbe,seed:runSeed,dateKey:""},
+        function(result){
+          return validWavePlanResult(result,waveProbe);},
+        function(result){
+          if(result){
+            finish(JSON.stringify(result.queue)===
+              JSON.stringify(syncPlan.queue),
+              "worker respondeu fila idêntica à síncrona ("+
+              computeStats.done+"/"+computeStats.sent+
+              " jobs, "+computeStats.lastMs+" ms)");
+          }else{
+            var fb=takeWavePlan(waveProbe);
+            finish(JSON.stringify(fb.queue)===
+              JSON.stringify(syncPlan.queue),
+              "worker indisponível ("+
+              (computeStats.reason||"sem resposta")+
+              "), fallback síncrono idêntico");
+          }
+        });
+      if(!sent){
+        var fb2=takeWavePlan(waveProbe);
+        finish(JSON.stringify(fb2.queue)===
+          JSON.stringify(syncPlan.queue),
+          "worker desligado ("+
+          (computeStats.reason||"sem suporte")+
+          "), fallback síncrono idêntico");
+      }
+      /* teto do passo: timeout do worker já desliga e chama
+         o callback; isto é só a rede de segurança do probe */
+      setTimeout(function(){
+        finish(false,"worker não respondeu nem caiu pro fallback");
+      },CONFIG.item54.worker.timeoutMs+2500);
+    }],
+    ["coop-local",
+     "Coop local: P2 entra, atira, cai e volta (v1.5.2)",
+     function(next){
+      /* palco isolado: liga o coop da partida, exercita o
+         P2 pelos caminhos reais e devolve tudo ao estado
+         anterior; guardas de isolamento conferidos aqui e
+         no smoke estático */
+      var prevRunCoop=runCoop,prevReplay=replayRec;
+      runCoop=true;
+      resetCoopP2();
+      var beside=dist2D(coopP2.pos.x,coopP2.pos.z,
+        player.pos.x,player.pos.z);
+      var avatarOk=coopGroup.visible&&beside>1&&beside<4&&
+        coopP2.hp===coopP2.maxHp;
+      clearEntities();spawnQueue=["bug"];spawnTimer=1e9;
+      var e=spawnEnemy("bug",null,
+        {x:coopP2.pos.x+coopP2.aimX*6,
+         z:coopP2.pos.z+coopP2.aimZ*6,map:currentMap});
+      var hpBase=scaledEnemyHp(e.def.hp,
+        hpScaleForWave(wave,false),runDifficulty,0);
+      var hpOk=e.maxHp===Math.max(1,Math.round(hpBase*
+        CONFIG.item54.coop.enemyHpMul));
+      e.coopTarget=2;
+      var hpBefore=e.hp;
+      coopP2.fireReadyAt=0;
+      var shotOk=coopShoot()&&e.hp<hpBefore;
+      var guardOk=recordNormalBest()===false&&
+        recordDailyScore()===false&&
+        commitRunStats()===false&&!pressureActive();
+      beginReplayRecording();
+      guardOk=guardOk&&replayRec===null;
+      coopP2.invulnUntil=0;
+      damageCoopP2(9999,e.pos,"bug");
+      var downOk=coopP2.downed&&coopP2.hp===0;
+      coopP2.downT=0.5; /* P1 perto: revive rápido */
+      updateCoopP2(1);
+      var backOk=!coopP2.downed&&
+        coopP2.hp===coopRespawnHp(coopP2.maxHp)&&
+        gameTime<coopP2.invulnUntil;
+      clearEntities();spawnQueue=["bug"];spawnTimer=1e9;
+      runCoop=prevRunCoop;replayRec=prevReplay;
+      syncCoopAvatar(0);updateHUD();
+      next(avatarOk&&hpOk&&shotOk&&guardOk&&downOk&&backOk,
+        "avatar ao lado="+avatarOk+" ("+beside.toFixed(1)+
+        "m) vida inimigo "+hpBase+"→"+e.maxHp+
+        " tiro do P2="+shotOk+" guardas="+guardOk+
+        " caiu="+downOk+" voltou="+backOk);
     }],
     ["save-grava-rele","Save gravado e relido",function(next){
       settings.playerName="BH-PROBE";

@@ -345,6 +345,45 @@ var FXAA_SHADER={
     " gl_FragColor=vec4((lB<lMin||lB>lMax)?rgbA:rgbB,1.0);",
     "}"].join("\n")
 };
+/* Meta de draws, fatia 2 (v1.4.8): corta os níveis largos do
+   blur do bloom. O UnrealBloomPass do vendor nasce com
+   nMips=5 e render/setSize iteram this.nMips, então basta
+   baixar o contador, reapontar as texturas do composite dos
+   níveis cortados pro último nível mantido (o shader continua
+   com 5 samplers, os de cima leem o blur do nível 3) e liberar
+   os render targets/materiais excedentes. Cada nível cortado
+   economiza 2 draws (blur horizontal + vertical) por frame
+   com pós ligado: 5→3 níveis = pós 15→11. Guardas: passe sem
+   a estrutura esperada (vendor diferente) fica como está e
+   devolve 0 — otimização nunca quebra o render. Pura o
+   bastante pro autoteste conferir com passe falso. */
+function trimBloomMips(pass,keep){
+  if(!pass||typeof pass.nMips!=="number")return 0;
+  keep=Math.max(1,Math.min(keep|0||pass.nMips,pass.nMips));
+  if(keep>=pass.nMips)return 0;
+  var vert=pass.renderTargetsVertical||[],
+    horiz=pass.renderTargetsHorizontal||[],
+    mats=pass.separableBlurMaterials||[];
+  if(vert.length<pass.nMips||!vert[keep-1]||
+     !vert[keep-1].texture)return 0;
+  var saved=(pass.nMips-keep)*2;
+  var comp=pass.compositeMaterial&&
+    pass.compositeMaterial.uniforms;
+  if(comp)for(var i=keep;i<pass.nMips;i++){
+    var u=comp["blurTexture"+(i+1)];
+    if(u)u.value=vert[keep-1].texture;
+  }
+  [horiz,vert].forEach(function(list){
+    list.slice(keep).forEach(function(rt){
+      if(rt&&rt.dispose)rt.dispose();});
+    list.length=keep;
+  });
+  mats.slice(keep).forEach(function(m){
+    if(m&&m.dispose)m.dispose();});
+  if(mats.length)mats.length=keep;
+  pass.nMips=keep;
+  return saved;
+}
 function ensureComposer(){
   if(composer||typeof THREE.EffectComposer==="undefined")return;
   try{
@@ -353,6 +392,7 @@ function ensureComposer(){
     bloomPass=new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),
       CONFIG.render.bloom.strength,CONFIG.render.bloom.radius,
       CONFIG.render.bloom.threshold);
+    trimBloomMips(bloomPass,CONFIG.render.bloom.mips);
     composer.addPass(bloomPass);
     composer.addPass(new THREE.OutputPass());
     if(typeof THREE.ShaderPass!=="undefined"){

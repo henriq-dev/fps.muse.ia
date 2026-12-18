@@ -112,6 +112,11 @@ function resetGame(){
   hudToggle("btnInteractShow",HUD_EL.btnInteract,"show",false);
   spawnPickup("pamonha",-15.5,0);
   spawnPickup("coffee",15.5,0);
+  /* coop local (v1.5.2): P2 nasce ao lado do P1; fora de
+     coop o avatar some e a placa do HUD nem aparece */
+  document.body.classList.toggle("coopRun",runCoopActive());
+  if(runCoopActive())resetCoopP2();
+  else coopGroup.visible=false;
   updateHUD();
 }
 function showOverlay(id){
@@ -173,6 +178,7 @@ function transitionTo(next){
     if(next==="over"||next==="menu"){
       $("hud").classList.remove("on");
       gunGroup.visible=false;
+      coopGroup.visible=false; /* avatar sai de cena (v1.5.2) */
     }
     if(next==="paused")AudioSys.suspendAudio();
     if(next==="menu")AudioSys.resumeAudio();
@@ -190,8 +196,9 @@ function transitionTo(next){
    reiniciar sem morrer. committedRunToken impede contar duas
    vezes; recordes por dificuldade não passam por aqui. */
 function commitRunStats(){
-  /* tutorial jogável (v1.4.0): treino nunca entra no lifetime */
-  if(tutorialRun)return false;
+  /* tutorial jogável (v1.4.0): treino nunca entra no lifetime;
+     partida com mod (v1.5.0) também fica fora do perfil */
+  if(tutorialRun||runIsolated())return false;
   if(committedRunToken===runToken)return false;
   if(runTime<=0&&kills<=0)return false;
   committedRunToken=runToken;
@@ -258,17 +265,28 @@ function startGame(keepMode){
     runDaily=dailyRuleForKey(runDailyKey);
     runDailyBestAtStart=dailyBestScore(runDailyKey,runDifficulty);
   }else{runDaily=null;runDailyKey="";runDailyBestAtStart=0;}
+  /* mod JSON (v1.5.0): congela a escolha da sessão nesta
+     partida; código BH2 ignora o mod (comparação justa) e
+     a escolha continua guardada só na memória da aba */
+  runMod=(!runChallenge&&sessionModActive())
+    ?cloneModConfig(sessionMod):null;
+  /* coop local (v1.5.2): congela a escolha da sessão nesta
+     partida; código BH2 ignora o coop (comparação justa) e
+     a escolha continua só na memória da aba */
+  runCoop=!runChallenge&&!!sessionCoop;
   resetGame();
   /* overlay, HUD, áudio e Pointer Lock são entrada de "playing" */
   if(!transitionTo("playing"))return;
-  settings.lifetime.games=
-    statCount(settings.lifetime.games+1,1000000);
-  if(runMode==="daily")settings.lifetime.dailyGames=
-    statCount(settings.lifetime.dailyGames+1,1000000);
-  if(runMode==="survival")settings.lifetime.survivalGames=
-    statCount(settings.lifetime.survivalGames+1,1000000);
+  if(!runIsolated()){
+    settings.lifetime.games=
+      statCount(settings.lifetime.games+1,1000000);
+    if(runMode==="daily")settings.lifetime.dailyGames=
+      statCount(settings.lifetime.dailyGames+1,1000000);
+    if(runMode==="survival")settings.lifetime.survivalGames=
+      statCount(settings.lifetime.survivalGames+1,1000000);
+    saveSettings();
+  }
   padState.usedInRun=false; /* desconectar pausa só se usou (v1.2.7) */
-  saveSettings();
   camera.fov=settings.fov;camera.updateProjectionMatrix();
   beginReplayRecording(); /* amostras/eventos (v1.3.2) */
   startWave(runMode==="story"?currentStoryChapterDef().wave:1);
@@ -290,6 +308,32 @@ function startGame(keepMode){
     feed("📈 <b>Pressão da arena ligada</b>: ajuste de até "+
       "±10% conforme teu desempenho, visível na pausa — "+
       "pontos sem multiplicador");
+  if(runModActive()){
+    feed("🧩 <b>Mod da sessão ativo</b>: "+
+      escapeHTML(modConfigSummary(runMod))+
+      " — partida de laboratório, sem recorde, ranking, "+
+      "história, conquistas ou código BH2");
+  }else if(runChallenge&&sessionModActive()){
+    feed("🧩 Mod da sessão <b>ignorado</b> neste código BH2, "+
+      "pra comparação continuar justa");
+  }
+  if(runCoopActive()){
+    feed("👥 <b>Coop local ativo</b>: P2 nas setas "+
+      "(<b>.</b> atira · <b>/</b> dash · <b>Enter</b> pula) "+
+      "ou no segundo controle — inimigos com +35% de vida, "+
+      "sem recorde, ranking, história ou código BH2");
+  }else if(runChallenge&&sessionCoop){
+    feed("👥 Coop <b>ignorado</b> neste código BH2, "+
+      "pra comparação continuar justa");
+  }
+  /* procedural semeado (v1.5.1): layout da arena sai da
+     seed da partida (ou da data, no desafio do dia) —
+     código BH2 e desafio do dia reproduzem o mesmo */
+  if(currentLayoutSeed()!==null)
+    feed("🧬 <b>Arena procedural "+
+      layoutVariantCode(currentLayoutSeed(),currentMap)+
+      "</b>: barris e vidros reposicionados pela seed da "+
+      "partida — mesma seed, mesmo layout");
   if(runChallenge){
     feed("🎯 <b>Desafio assíncrono</b>"+
       (runChallenge.name?" de <b>"+escapeHTML(runChallenge.name)+"</b>":"")+
@@ -325,7 +369,8 @@ function startTutorialRun(){
   AudioSys.init();
   if(ghostReplay)stopGhostReplay();
   runMode="normal";runDaily=null;runDailyKey="";
-  runChallenge=null;storyInterlude=null;
+  runChallenge=null;storyInterlude=null;runMod=null;
+  runCoop=false; /* tutorial é solo (v1.5.2) */
   runDifficulty="normal";
   bestScore=bestForDifficulty(runDifficulty);
   tutorialRun=true;
@@ -402,12 +447,23 @@ function pauseGame(){
     fmt(score)+" pontos · "+kills+" abates"+
     /* pressão visível na pausa (v1.4.1): nível atual, limite e
        onde ela não entra — nada escondido atrás do recorde */
-    (pressureActive()
+    (runModActive()
+      ?" · 🧩 Mod: "+modConfigSummary(runMod)+
+        " · sem recorde/ranking/história/conquistas"
+      :(runCoopActive()
+      ?" · 👥 Coop local: P2 "+Math.ceil(coopP2.hp)+"/"+
+        coopP2.maxHp+" de vida · abates do P2 "+coopP2.kills+
+        " · sem recorde/ranking/história/conquistas"
+      :(pressureActive()
       ?" · Pressão da arena: "+pressureLabel(pressureState.level)+
         " (limite ±10%, pontos sem multiplicador)"
       :" · Pressão da arena desligada nesta partida ("+
         (runChallenge?"código BH2":"desafio do dia")+
-        ": fila comparável)");
+        ": fila comparável)")))+
+    /* layout procedural da partida (v1.5.1) */
+    " · 🧬 Arena "+
+    layoutVariantCode(layoutAppliedSeeds[currentMap],
+      currentMap);
   syncDifficultyUI();
   syncPadIndicator(); /* controle (v1.2.7) */
 }
@@ -429,7 +485,7 @@ function gameOver(){
   var story=runMode==="story";
   var newRecord=false,rankPosition=-1;
   if(survival){
-    if(score>0){
+    if(score>0&&!runIsolated()){
       /* ranking separado por dificuldade (v1.2.2); o campo antigo
          settings.survivalRank continua sendo o ranking do Normal */
       var inserted=insertSurvivalRank(rankForDifficulty(runDifficulty),
@@ -446,15 +502,17 @@ function gameOver(){
       saveSettings();
     }
   }else if(daily){
-    /* recorde do dia comparado ao que existia antes da partida */
-    newRecord=score>runDailyBestAtStart;
+    /* recorde do dia comparado ao que existia antes da partida;
+       com mod, nada grava e nem vira "novo recorde" */
+    newRecord=!runIsolated()&&score>runDailyBestAtStart;
     recordDailyScore();
   }else if(story){
     /* história não toca recorde normal/ranking/desafio; o
        progresso salvo continua no capítulo corrente */
     newRecord=false;
   }else{
-    newRecord=score>bestForDifficulty(runDifficulty);
+    newRecord=!runIsolated()&&
+      score>bestForDifficulty(runDifficulty);
     recordNormalBest();
   }
   $("slowVin").style.opacity="0";
@@ -485,7 +543,16 @@ function gameOver(){
     :(wave>=6?"Você segurou o datacenter como um herói, técnico."
       :(wave>=3?"Os bugs venceram dessa vez, técnico. A pamonha esfriou."
       :"Os bugs nem suaram. Bora de novo?"))));
-  $("bestLineOver").innerHTML=story
+  $("bestLineOver").innerHTML=runModActive()
+    ?("🧩 <b>Partida com mod</b> ("+
+      escapeHTML(modConfigSummary(runMod))+
+      "): resultado de laboratório — recorde, ranking, "+
+      "desafio do dia, história e conquistas intactos.")
+    :runCoopActive()
+    ?("👥 <b>Partida coop local</b>: P2 fez "+coopP2.kills+
+      " abates e caiu "+coopP2.downs+"x — recorde, ranking, "+
+      "desafio do dia, história e conquistas intactos.")
+    :story
     ?("Progresso da história: capítulo <b>"+
       settings.story.unlocked+"/"+STORY_CHAPTERS.length+
       "</b> desbloqueado"+
@@ -511,7 +578,7 @@ function gameOver(){
   $("againBtn").innerHTML=story
     ?"↻&nbsp; REPETIR CAPÍTULO "+runStoryChapter
     :"↻&nbsp; JOGAR DE NOVO";
-  $("overRankBox").hidden=!survival;
+  $("overRankBox").hidden=!survival||runIsolated();
   if(survival){
     $("overRankHead").textContent="🏆 RANKING · SOBREVIVÊNCIA · "+
       difficultyDef(runDifficulty).name.toUpperCase()+" (neste aparelho)";
@@ -537,7 +604,15 @@ function gameOver(){
   finalizeReplay({score:score,wave:wave,kills:kills,
     time:runTime,died:true});
   var overLine=$("overChallengeLine");
-  if(overLine)overLine.innerHTML=challengeResult
+  if(overLine)overLine.innerHTML=runModActive()
+    ?"🧩 Partida com mod não gera código BH2 nem replay "+
+      "comparável. Remova o mod no menu pra voltar ao "+
+      "desafio assíncrono."
+    :runCoopActive()
+    ?"👥 Partida coop não gera código BH2 nem replay "+
+      "comparável. Desligue o coop no menu pra voltar ao "+
+      "desafio assíncrono."
+    :challengeResult
     ?(challengeResult.met
       ?"★ <b>Meta batida!</b> "+fmt(challengeResult.score)+
         " contra "+fmt(challengeResult.targetScore)+
@@ -564,6 +639,7 @@ function gameOver(){
     clearEntities();clearFriendlyProjectiles();
     currentMap=0;mission=null;mapOverride=null;
     resetWeather();
+    restoreOriginalLayout(); /* menu no layout original */
     applyMapVisibility();
     makeMenuActors();
   },40);
@@ -582,11 +658,14 @@ function toMenu(){
   /* overlay, música de volta e lock solto são entrada de "menu" */
   if(!transitionTo("menu"))return;
   tutorialRun=false;
+  document.body.classList.remove("coopRun");
+  coopGroup.visible=false;
   stopTutorial(false);
   syncTutorialButtons(); /* rótulos voltam pro menu (v1.4.0) */
   runDaily=null;runDailyKey="";storyInterlude=null;
   currentMap=0;mission=null;mapOverride=null;
   resetWeather(); /* menu sempre na noite original */
+  restoreOriginalLayout(); /* e no layout original (v1.5.1) */
   applyMapVisibility();
   clearEntities();clearFriendlyProjectiles();
   $("slowVin").style.opacity="0";

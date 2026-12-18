@@ -1,7 +1,7 @@
 BUG HUNTER - ATUALIZACOES
 =========================
 
-Versao atual entregue: v1.4.6
+Versao atual entregue: v1.5.1
 Regra: aplicar os itens pendentes na ordem da lista (do mais facil ao mais dificil),
 1 a 2 itens por entrega, testando cada versao. Este arquivo e atualizado a cada
 entrega, marcando o que foi feito, o que esta em andamento e o que falta.
@@ -167,17 +167,194 @@ FEITO
 [x] v1.4.6 - Pacote Visual 4: orcamento por subsistema, FX
     instanciado, AO falso, bloom seletivo e perfis.
     Smoke 1175/1175. Fase visual fechada.
+[x] v1.4.7 - Meta de draws, fatia 1 (2 itens): (1) batches
+    vivos e pecas keep dos inimigos instanciados entre
+    entidades do mesmo tipo - cor por instanceColor,
+    emissivo do flash e alfa da camuflagem em atributos
+    instanciados lidos do material individual; peca unica
+    de escopo funde pra virar descritor. (2) batch estatico
+    sem separar por cast/receive nem rugosidade/metal/env
+    (media do grupo) e tetos de regressao apertados pros
+    numeros medidos. Mesmo protocolo ?test=perf (WebGL por
+    software, amostras parciais): menu 322,1->249,5, onda
+    cheia 379->334,5 (sombra pico 46->33), chefao
+    334,1->308,8. Meta <250 na onda cheia NAO fechou:
+    dominante inimigos/FX 158, cena 126, arma 20, pos 15,
+    sombra 15,5. vercel.json na raiz (build npm run build,
+    saida ".") incluido no projeto/zip. Smoke 1178/1178;
+    probe de boot 16/18 neste ambiente, mesmas 2 falhas
+    pre-existentes da v1.4.6 (fumaça/camadas sob GL por
+    software).
+[x] v1.4.8 - Meta de draws, fatia 2 (2 itens): (1) vidros
+    (27) e barris (22) instanciados por mapa - painel,
+    brilho, moldura, corpo e pecas internas viram 1 draw
+    por tipo de peca/mapa (147->24 draws de interativos;
+    Rua Neon 63->6). Painel/corpo originais ficam como
+    proxy invisivel na layer de tiro; quebrar, explodir,
+    restaurar e trocar de mapa sincronizam a instancia por
+    escala zero, sem tocar hp/colisor/estado. (2) bloom
+    cortado de 5 pra 3 mips de blur (trimBloomMips com
+    guardas; composite reaponta pro nivel 3): pos 15->11
+    draws, halo um pouco mais fechado. Mesmo protocolo
+    ?test=perf, 30/30 amostras nos 3 perfis (WebGL por
+    software; harness local em 640x360 so pra velocidade
+    de raster - draws nao dependem de resolucao e o
+    "antes" reproduziu a v1.4.7 declarada): menu
+    249,5->219, onda cheia 335,5->269,5 (cena 126->66,
+    sombra 16,5->14,5, pos 15->11, arma 20, inim/fx 158),
+    chefao 304,9->279,4. Meta <250 na onda cheia NAO
+    fechou: dominante inimigos/FX 158. Tetos de
+    cena/sombra/pos apertados pros numeros medidos.
+    vercel.json na raiz e dentro do zip. Smoke 1185/1185;
+    probe de boot 16/18, mesmas 2 falhas pre-existentes
+    da v1.4.7 sob GL por software (fumaca/camadas);
+    autoteste no navegador 1156/1157, mesma excecao
+    pre-existente do grupo visual 4 da v1.4.7.
+[x] Deploy (sem versao nova): vercel.json na raiz do projeto
+    (buildCommand npm run build, outputDirectory ".") apos o
+    primeiro deploy do Henrique na Vercel falhar por falta de
+    diretorio de saida. Proximos zips ja levam o arquivo, sem
+    precisar adicionar na mao no GitHub. Build --check OK.
+
+[x] v1.4.9 - Meta de draws, fatia 3 (2 itens): (1)
+    emissivo por vertice no batch estatico/dinamico
+    (aVertexEmissive; material com emissiveMap continua
+    separando) e batch de escopo do inimigo: corpo,
+    carapaca, acento, olho, manto e estatico opaco do
+    escopo animado fundem num draw so - papel por vertice
+    (aLiveRole), cor+alfa por papel e flash por instancia,
+    lidos de e.mats no sync (flash, elite, dano, fase,
+    camuflagem e morte sem mudar de fonte). Acento/olho
+    basicos viram difuso preto + emissivo vivo; estatico
+    mantem alfa 1 no fantasma. (2) materiais vivos da
+    arma fundidos por papel de skin (corpo/escuro/metal/
+    acento, mapa separando), cor original como razao por
+    vertice sobre a referencia do papel - padrao identico,
+    skin/rara recolorem o papel inteiro; pulso, celula e
+    supressor quente seguem vivos separados. Mesmo
+    protocolo ?test=perf, 30/30 amostras, 5/5 passos
+    (WebGL por software; raster 640x360 no harness local
+    so pra velocidade, como na v1.4.8 - draws nao dependem
+    de resolucao): menu 219->168, onda cheia
+    269,5->199,7 (cena 67, sombra 10,7, pos 11, arma
+    20->13, inim/fx 158->98), chefao 279,4->206,7.
+    META <250 NA ONDA CHEIA FECHADA; dominante
+    inimigos/FX 98. Tetos por subsistema apertados.
+    vercel.json na raiz e dentro do zip. Smoke
+    1191/1191; probe de boot 16/18, mesmas 2 falhas
+    pre-existentes sob GL por software (fumaca/camadas),
+    passo de otimizacao ok com escopo/papel conferidos.
+
+[x] v1.5.0 - Item 54, fatia 1 (2 subitens, os mais
+    faceis/menor risco): (1) modo apresentacao limpo -
+    botao nas configuracoes do menu/pausa e tecla F8;
+    jogando, HUD/toque/toast/numeros de dano somem,
+    entram letterbox e botao discreto de saida; menu/
+    pausa/loja voltam ao normal sem desligar a escolha
+    da sessao. Nao pausa, nao solta Pointer Lock e nao
+    toca cena/render (draws WebGL intactos). (2)
+    modding JSON declarativo de sessao - caixa no menu
+    com modelo, formato bug-hunter-mod v1, teto de
+    32768 caracteres, nome saneado e 5 multiplicadores
+    validados/clampados (dano das armas 0,25-3x, vida
+    dos inimigos 0,25-4x, velocidade 0,5-1,75x, dano
+    dos inimigos 0-3x, pontos 0-3x). Congela no
+    startGame; codigo BH2 ignora o mod; tutorial sem
+    mod; pressao adaptativa desligada; partida de
+    laboratorio sem recorde, ranking, desafio do dia,
+    progresso de historia, conquistas, lifetime,
+    comparacao, replay/codigo BH2 nem compra de skin
+    permanente. Nada entra no save. Smoke 1209/1209
+    (grupo novo 18/18); release:static verde (build
+    --check, sintaxe, smoke, perf estatico, PWA
+    estatico/simulacao); probe ?test=boot ganhou o
+    passo apresentacao-mod-json. vercel.json na raiz
+    e dentro do zip. Relatorio: RELATORIO-v1.5.0.md.
+
+[x] v1.5.1 - Item 54, fatia 2 (2 subitens, na ordem):
+    (1) procedural semeado - barris e vidros dos 4 mapas
+    reposicionados pela seed da partida (mesma seed,
+    mesmo layout; codigo BH2 reproduz o layout junto com
+    a fila; desafio do dia deriva o layout da data;
+    menu/tutorial no layout original; vidro de fachada
+    da Rua Neon fixo no predio). Candidato validado
+    contra colisores estaticos, portais, objetivo,
+    elevador, pads e nascimento; sem candidato valido,
+    item fica onde nasceu. Grupo, colisor, grade de
+    colisao, proxy de tiro e instancia andam juntos;
+    zero objeto/draw novo. Codigo do layout (L-XXXXX)
+    no feed, na pausa e no diagnostico. (2) workers com
+    fallback - Web Worker de Blob (single-file, offline)
+    pre-computa plano das proximas 2 ondas e layouts dos
+    4 mapas serializando as MESMAS funcoes puras do jogo;
+    gameplay nunca espera a thread: sem suporte, erro,
+    resposta invalida ou timeout de 1,5 s desligam o
+    worker pela sessao e o calculo sincrono identico
+    assume (inclusive file:// e iframe que bloqueia
+    blob). Status na caixa do menu e no diagnostico.
+    Smoke 1231/1231 (grupo novo 22/22); release:static
+    verde; worker provado em Node com a fonte
+    serializada real (plano/layout identicos ao
+    sincrono); probe ?test=boot ganhou o passo
+    procedural-worker. Draws nao remedidos em navegador
+    nesta fatia (Chrome local nao sobe neste ambiente;
+    auditoria estourou timeout ao fechar, capturas ok);
+    meta <250 segue fechada da v1.4.9 e nenhum draw novo
+    foi criado. vercel.json na raiz e dentro do zip.
+    Relatorio: RELATORIO-v1.5.1.md.
+
+[x] v1.5.2 - Item 54, fatia 3 (ultimo subitem): coop
+    local de tela compartilhada. P2 entra como avatar no
+    mundo ao lado do P1 (camera, loja, elevador e game
+    over continuam do P1; tela dividida recusada porque
+    dobraria os passes de render e quebraria a meta de
+    draws). Entrada: setas movem (relativo a camera do
+    P1, sem arrastar o P1), . atira, / dash, Enter pula;
+    ou o SEGUNDO controle conectado (analogo esquerdo
+    move, direito mira, RT atira, B dash, A pula) - com
+    um controle so ele continua do P1. Tiro do P2 trava
+    no inimigo mais proximo no cone/alcance com linha de
+    visao (camuflado fora da mira); nao quebra vidro nem
+    barril. Vida propria: cai, volta ao lado do P1 em 8s
+    com 60% (P1 perto revive 3x mais rapido), regenera
+    fora de combate, pamonha coletada pelo P2 cura o P2
+    e o item de vida da loja e da equipe (revive). IA:
+    ~45% dos inimigos perseguem o P2 (chefao fica no P1),
+    orbe/corpo a corpo/pavio/pisada/explosao acertam os
+    dois; inimigos +35% de vida e pressao desligada.
+    Opt-in de sessao no menu, congela no startGame,
+    codigo BH2 e tutorial ignoram, partida isolada de
+    recorde/ranking/dia/historia/conquistas/lifetime/
+    comparacao/replay/BH2 e skin permanente (runIsolated,
+    mesma cerca do mod). Custo de render so no coop:
+    avatar de 11 malhas (4 com sombra); solo sem draw
+    novo, meta <250 da v1.4.9 intacta. Smoke 1255/1255
+    (grupo novo 24/24); release:static verde; probe novo
+    coop-local no ?test=boot. Draws nao remedidos em
+    navegador nesta fatia (sem Chrome neste ambiente);
+    segundo controle fisico, sensacao do coop e FPS real
+    sao teste em aparelho. vercel.json na raiz e dentro
+    do zip. Relatorio: RELATORIO-v1.5.2.md.
+    LISTA INTEIRA FECHADA com esta entrega.
 
 EM ANDAMENTO
 ------------
-(nenhuma - fila aprovada concluida; item 54 e fora da caixa e
-so entra com pedido explicito do Henrique)
+Nada da lista: itens 0-54 aplicados, meta de draws
+fechada (v1.4.9) e item 54 fechado nas tres fatias
+(v1.5.0 apresentacao + mod JSON; v1.5.1 procedural +
+worker; v1.5.2 coop local).
 
 PROXIMA ENTREGA
 ---------------
-Nenhuma entrega automatica: restam medicao em aparelho real,
-meta de draws e item 54 so com pedido do Henrique.
+Nenhuma da lista. So ideia nova do Henrique.
 
-PENDENTE (Fase 5, item 54)
+PENDENTE
 ------------------------------
-[ ] 54. Extras fora da caixa, só com pedido explícito.
+[x] Meta de draws, fatia 3 (meta <250 fechada: 199,7).
+[x] 54 fatia 1: apresentacao + mod JSON (v1.5.0).
+[x] 54 fatia 2: procedural semeado + workers (v1.5.1).
+[x] 54 fatia 3: coop local (v1.5.2).
+[ ] Teste em aparelho real: Pointer Lock, toque,
+    gamepad fisico (inclusive o segundo controle do
+    coop), FPS, PWA instalado e ?test=boot/perf/pwa
+    no aparelho (matriz em TESTES-MANUAIS.md).

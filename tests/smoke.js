@@ -226,6 +226,206 @@ check("sem src/href externo",!/<(?:script|link|img)[^>]+(?:src|href)="https?:/i.
     gameScript.includes("otimizacao-visual") &&
     gameScript.includes("visual4Stats.beamsPerMap"));
 })();
+/* Meta de draws (v1.4.7): batches vivos e pecas keep dos
+   inimigos instanciados entre entidades (cor/emissivo/alfa
+   por instancia), peca unica de escopo fundindo pra virar
+   descritor e batch estatico sem separar por cast/receive
+   nem por rugosidade/metal (media do grupo). */
+(function checkDrawGoal147() {
+  const gameScript = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map(m => m[1]).find(x => x.includes("SMOKE-BEGIN")) || "";
+  check("instancing vivo de inimigos (cor/emissivo/alfa)",
+    gameScript.includes("enemyLiveSharedMaterial") &&
+    gameScript.includes("enemyLiveInstanceValues") &&
+    gameScript.includes("aEmissive") &&
+    gameScript.includes("aAlpha") &&
+    gameScript.includes("registerEnemyKeepInstances"));
+  check("peca unica de escopo funde no inimigo",
+    gameScript.includes("mergeSingles:true"));
+  check("batch estatico com media de rugosidade/metal",
+    gameScript.includes("material.envMapIntensity=env/items.length") &&
+    !gameScript.includes("mat.roughness,mat.metalness"));
+  check("vercel.json na raiz do projeto (deploy)",
+    (() => {
+      try {
+        const v = JSON.parse(fs.readFileSync(
+          path.join(path.dirname(path.resolve(htmlPath)),
+            "vercel.json"), "utf8"));
+        return v.buildCommand === "npm run build" &&
+          v.outputDirectory === ".";
+      } catch (e) { return false; }
+    })());
+})();
+/* Meta de draws, fatia 2 (v1.4.8): vidros/barris instanciados
+   por mapa (proxy de tiro na layer 1, sync por escala zero) e
+   bloom com mips cortados 5->3 (pos 15->11). */
+(function checkDrawGoal148() {
+  const gameScript = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map(m => m[1]).find(x => x.includes("SMOKE-BEGIN")) || "";
+  check("interativos instanciados por mapa (vidro/barril)",
+    gameScript.includes("buildInteractableInstances();") &&
+    gameScript.includes("syncInteractableInstances") &&
+    gameScript.includes("interactableDrawPlan"));
+  check("quebrar/explodir/restaurar sincroniza instancia",
+    (gameScript.match(/syncInteractableInstances\(\);/g) || [])
+      .length >= 5);
+  check("bloom com mips cortados no composer",
+    gameScript.includes("trimBloomMips(bloomPass,CONFIG.render.bloom.mips)") &&
+    gameScript.includes("mips:3"));
+  check("probe exercita interativos e mips",
+    gameScript.includes("interactableStats.drawsAfter") &&
+    gameScript.includes("bloomPass.nMips===CONFIG.render.bloom.mips"));
+})();
+/* Meta de draws, fatia 3 (v1.4.9): emissivo por vertice no
+   batch estatico/dinamico, batch de escopo do inimigo com
+   papel por vertice + vivo por instancia e fusao dos
+   materiais vivos da arma por papel de skin. */
+(function checkDrawGoal149() {
+  const gameScript = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map(m => m[1]).find(x => x.includes("SMOKE-BEGIN")) || "";
+  check("emissivo por vertice no batch fundido",
+    gameScript.includes("aVertexEmissive") &&
+    gameScript.includes("patchVertexEmissiveMaterial") &&
+    gameScript.includes("batchEmissiveOf"));
+  check("batch de escopo do inimigo por papel",
+    gameScript.includes("enemyScopeMaterial") &&
+    gameScript.includes("enemyScopeInstanceValues") &&
+    gameScript.includes("aLiveRole") &&
+    gameScript.includes("enemyRoles:enemyRoles"));
+  check("arma funde material vivo por papel de skin",
+    gameScript.includes("liveRoleGroups:roleGroups") &&
+    gameScript.includes("weaponRoleVertexColor") &&
+    gameScript.includes("baseColor:d.mat.color.clone()"));
+  check("probe exercita escopo e papel de skin",
+    gameScript.includes("dynamicBatchStats.enemyScopeSets") &&
+    gameScript.includes("dynamicBatchStats.weaponRoleBatches"));
+})();
+/* Item 54, fatia 1 (v1.5.0): apresentacao DOM + mod JSON
+   de sessao. Trava estatica do fiado e dos guardas de
+   isolamento (recorde/ranking/historia/conquista/replay). */
+(function checkItem54Slice1() {
+  const gameScript = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map(m => m[1]).find(x => x.includes("SMOKE-BEGIN")) || "";
+  check("apresentacao: F8, letterbox e saida visivel",
+    html.includes('id="presentationTop"') &&
+    html.includes('id="presentationExit"') &&
+    (html.match(/data-action="presentation"/g) || []).length >= 2 &&
+    gameScript.includes('CONFIG.item54.presentation.key') &&
+    gameScript.includes("togglePresentationMode"));
+  check("mod JSON: UI de sessao no menu",
+    html.includes('id="modBox"') &&
+    html.includes('id="modJsonInput"') &&
+    html.includes('id="modApplyBtn"') &&
+    gameScript.includes("parseModConfig") &&
+    gameScript.includes("applySessionModFromText"));
+  check("mod congela no startGame e BH2 ignora",
+    gameScript.includes("runMod=(!runChallenge&&sessionModActive())") &&
+    gameScript.includes("cloneModConfig(sessionMod)"));
+  check("mod fora de recorde/desafio/conquista/lifetime",
+    gameScript.includes("runIsolated()||runMode") &&
+    gameScript.includes("if(tutorialRun||runIsolated())return false") &&
+    gameScript.includes("if(!runIsolated()){") &&
+    gameScript.includes("settings.lifetime.games=") &&
+    gameScript.includes(
+      "function runIsolated(){return runModActive()||runCoopActive();}"));
+  check("mod sem replay/BH2 e sem skin permanente",
+    gameScript.includes("if(runIsolated()){replayRec=null;return;}") &&
+    gameScript.includes("Skin permanente") &&
+    gameScript.includes("runChallenge||runIsolated()"));
+  check("multiplicadores nos pontos centrais",
+    gameScript.includes('modMultiplier("weaponDamage")') &&
+    gameScript.includes('modMultiplier("enemyHp")') &&
+    gameScript.includes('modMultiplier("enemySpeed")') &&
+    gameScript.includes("modEnemyDamageMultiplier(attackerType)") &&
+    gameScript.includes('modMultiplier("score")'));
+  check("probe exercita apresentacao e mod",
+    gameScript.includes("apresentacao-mod-json"));
+})();
+/* Item 54, fatia 2 (v1.5.1): procedural semeado + worker
+   com fallback. Trava estatica do fiado: layout pela seed
+   da partida/data, grade remontada, instancia por matriz
+   local, worker Blob das mesmas funcoes puras e fallback
+   sincrono identico (sem rede, sem arquivo externo). */
+(function checkItem54Slice2() {
+  const gameScript = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map(m => m[1]).find(x => x.includes("SMOKE-BEGIN")) || "";
+  check("procedural: caixa e status no menu",
+    html.includes('id="proceduralBox"') &&
+    html.includes('id="proceduralStatus"') &&
+    gameScript.includes("syncProceduralUI"));
+  check("layout sai da seed da partida e da data do dia",
+    gameScript.includes("layoutSeedForRun") &&
+    gameScript.includes("layout-daily:") &&
+    gameScript.includes("applyCurrentLayout(currentMap)") &&
+    gameScript.includes("restoreOriginalLayout()"));
+  check("layout move grupo, colisor e grade juntos",
+    gameScript.includes("ent.collider.x=ent.x") &&
+    gameScript.includes("rebuildColliderGrid()") &&
+    gameScript.includes("collider.interactable=true"));
+  check("instancia acompanha o grupo (matriz local)",
+    gameScript.includes("en.ent.group.matrixWorld,en.local"));
+  check("worker Blob das mesmas funcoes puras",
+    gameScript.includes("computeWorkerSource") &&
+    gameScript.includes("fn.toString()") &&
+    gameScript.includes("new Worker(computeWorkerUrl)") &&
+    gameScript.includes("URL.createObjectURL(new Blob("));
+  check("fallback sincrono identico e timeout declarado",
+    gameScript.includes("takeWavePlan") &&
+    gameScript.includes("computeWavePlanSync") &&
+    gameScript.includes("validWavePlanResult") &&
+    gameScript.includes("validLayoutResult") &&
+    gameScript.includes("disableComputeWorker"));
+  check("prefetch fora do caminho critico",
+    gameScript.includes("prefetchRunCompute(n+1)") &&
+    gameScript.includes("prefetchLayouts"));
+  check("probe exercita procedural e worker",
+    gameScript.includes("procedural-worker"));
+})();
+/* Item 54, fatia 3 (v1.5.2): coop local de tela
+   compartilhada. Trava estatica do fiado: opt-in de sessao
+   congelado no startGame, BH2/tutorial ignoram, avatar so
+   no coop (solo = zero draw novo), IA mirando o P2, dano/
+   queda/retorno e isolamento pelo mesmo runIsolated(). */
+(function checkItem54Slice3() {
+  const gameScript = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/gi)]
+    .map(m => m[1]).find(x => x.includes("SMOKE-BEGIN")) || "";
+  check("coop: caixa, botao e placa do P2 no menu/HUD",
+    html.includes('id="coopBox"') &&
+    html.includes('id="coopToggleBtn"') &&
+    html.includes('id="hudCoop"') &&
+    gameScript.includes("syncCoopUI") &&
+    gameScript.includes("setSessionCoop"));
+  check("coop congela no startGame e BH2 ignora",
+    gameScript.includes("runCoop=!runChallenge&&!!sessionCoop") &&
+    gameScript.includes("runCoop=false;"));
+  check("coop isolado de recorde/ranking/historia/skin",
+    gameScript.includes("score>0&&!runIsolated()") &&
+    gameScript.includes("!survival||runIsolated()") &&
+    gameScript.includes("runChallenge||runIsolated()") &&
+    gameScript.includes("sem compra em coop"));
+  check("avatar so renderiza em coop (solo sem draw novo)",
+    gameScript.includes("coopGroup.visible=runCoopActive()") &&
+    gameScript.includes("else coopGroup.visible=false"));
+  check("P2 move/atira/cai/volta pelos donos certos",
+    gameScript.includes("updateCoopP2(stepDt)") &&
+    gameScript.includes("coopAimIndex(coopP2.pos.x") &&
+    gameScript.includes("function damageCoopP2") &&
+    gameScript.includes("coopDownTick(coopP2.downT") &&
+    gameScript.includes("placeCoopP2BesideP1()"));
+  check("IA persegue o P2 e orbe/projetil acertam o P2",
+    gameScript.includes("coopTargetFor(coopOn?Math.random():1") &&
+    gameScript.includes("coopTarget?coopP2.pos:null") &&
+    gameScript.includes('hitKind="coop"') &&
+    gameScript.includes("damageCoopP2(e.def.dmg"));
+  check("setas sao do P2 sem arrastar o P1",
+    gameScript.includes("noArrows") &&
+    gameScript.includes("coopKeysInput(keys,settings.keyBindings)"));
+  check("segundo controle e do P2, primeiro fica do P1",
+    gameScript.includes("pad.index!==padState.index") &&
+    gameScript.includes("function coopGamepad()"));
+  check("probe exercita coop local",
+    gameScript.includes("coop-local"));
+})();
 check("botao de instalar presente (oculto sem PWA)",
   html.includes('id="installBtn"'));
 /* PWA opcional (v1.3.3, item 52; index.html de deploy na

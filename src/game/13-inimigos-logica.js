@@ -145,15 +145,31 @@ function createEnemyEntity(type,def){
       keepGroups.add(a.shoulder);keepGroups.add(a.elbow);});
     if(e.rotors)e.rotors.forEach(function(r){keepGroups.add(r);});
     var descriptors=[];
+    /* fatia 3 (v1.4.9): papel vivo por vértice — corpo,
+       carapaça, acento, olho e manto fundem com o estático
+       do escopo num batch só por escopo animado */
+    var enemyRoles=new Map([[e.mats.body,1],[e.mats.shell,2],
+      [e.mats.accent,3],[e.mats.eye,4]]);
+    if(e.mats.cloakDark)enemyRoles.set(e.mats.cloakDark,5);
     dynamicBatchStats.enemies+=mergeDynamicGroup(e.group,{
       liveMats:live,keepMeshes:keepMeshes,keepGroups:keepGroups,
-      collect:descriptors});
+      collect:descriptors,mergeSingles:true,
+      enemyRoles:enemyRoles});
     /* barra instanciada: malhas individuais saem de cena, os
        refs (cor/escala) continuam sendo a fonte da verdade */
     e.barGroup.children.slice().forEach(function(m){
       e.barGroup.remove(m);});
     allEnemyEntities.push(e);
     registerEnemyInstances(e,descriptors);
+    /* peças keep instanciam pela própria matriz (v1.4.7);
+       barra fica fora: já tem instancing próprio */
+    var keepList=[];
+    [e.eyeMeshes,e.blinkMeshes,e.navLights].forEach(function(list){
+      if(list)list.forEach(function(m){keepList.push(m);});});
+    [e.coreMesh,e.coreRing,e.eyeRing,e.halo,e.stinger,
+     e.fuseSpark].forEach(function(m){
+      if(m)keepList.push(m);});
+    registerEnemyKeepInstances(e,keepList,live);
   })();
   /* LOD (v1.3.3): detalhe miúdo que some de longe sem tocar no
      batch — LEDs que piscam, luzes de navegação, anel do olho e
@@ -318,11 +334,31 @@ function resetEnemyState(e,type,def,atPos){
   var hpScale=hpScaleForWave(wave,def.boss)*(ev?ev.hpMul:1);
   var speedScale=speedScaleForWave(wave);
   e.speed*= (def.boss?1+(speedScale-1)/2:speedScale)*(ev?ev.speedMul:1);
+  /* mod JSON (v1.5.0): só inimigo de partida real; ator do
+     menu e alvo de tutorial nascem com os números de sempre */
+  var modOn=mode==="playing"&&runModActive();
+  if(modOn)e.speed*=modMultiplier("enemySpeed");
   if(type==="sniper")e.shootCd=rand(1.6,2.8);
   /* dificuldade (v1.2.2): multiplica a vida já escalada pela onda,
      chefões inclusos; no Normal é o arredondamento de sempre */
   e.maxHp=scaledEnemyHp(def.hp,hpScale,runDifficulty,
-    currentPressureLevel());e.hp=e.maxHp;
+    currentPressureLevel());
+  if(modOn)e.maxHp=Math.max(1,Math.round(
+    e.maxHp*modMultiplier("enemyHp")));
+  /* coop local (v1.5.2): balanceamento declarado — inimigo
+     de partida coop nasce com +35% de vida e uma fração
+     deles persegue o P2 (chefão fica no P1). A fila da onda
+     não muda: só vida e alvo, fora da seed. Ator de menu e
+     tutorial nascem como sempre (mode/runCoop guardam). */
+  var coopOn=mode==="playing"&&runCoopActive();
+  if(coopOn)e.maxHp=Math.max(1,Math.round(
+    e.maxHp*coopEnemyHpMul(true)));
+  /* só sorteia em coop: no solo nenhum Math.random extra é
+     consumido, pra sequência de sorteios da partida solo
+     (portal, drops, IA) ficar idêntica à de antes */
+  e.coopTarget=coopTargetFor(coopOn?Math.random():1,
+    coopOn,!!def.boss);
+  e.hp=e.maxHp;
 }
 /* reset visual completo: transform do grupo (morte tomba/gira,
    spawn gira crescendo), cores e emissivo do flash, escalas de
@@ -419,6 +455,7 @@ function releaseEnemy(e){
   e.knock.set(0,0,0);e.chargeDir.set(0,0,0);
   e.coverTarget=null;e.waypoint=null;
   e.occluded=false;e.lodLevel=0;e.tutorialTarget=false;
+  e.coopTarget=1; /* alvo do coop não vaza no pool (v1.5.2) */
   /* número de dano flutuante não pode agregar no próximo dono
      da entidade reciclada */
   if(typeof dmgNumPool!=="undefined")
@@ -977,9 +1014,10 @@ function animateEnemy(e,dt,moving){
     e.group.position.y+e.barY*e.group.scale.y/cameraScaleFix(e),camera.position.z);
 }
 function cameraScaleFix(e){return 1;}
-function enemyShootAt(e,targetCore,spreadMul,speedMul,dmgMul){
+function enemyShootAt(e,targetCore,spreadMul,speedMul,dmgMul,
+    targetPos){
   e.shootAnim=1;e.aiming=true;
-  fireEnemyOrb(e,spreadMul,speedMul,dmgMul,targetCore);
+  fireEnemyOrb(e,spreadMul,speedMul,dmgMul,targetCore,targetPos);
 }
 function bossAbility(e,dist,toPlayer){
   var kind=e.bossKind;
@@ -1000,6 +1038,9 @@ function bossAbility(e,dist,toPlayer){
       spawnParticles(e.pos.x,0.4,e.pos.z,70,0xffa53d,7,0.8,5,1);
       spawnParticles(e.pos.x,0.3,e.pos.z,40,0x94a3b8,5,1.0,7,1.5);
       if(dist<7&&player.pos.y<0.6)damagePlayer(20,e.pos,e.type);
+      if(coopP2Alive()&&coopP2.pos.y<0.6&&
+         dist2D(e.pos.x,e.pos.z,coopP2.pos.x,coopP2.pos.z)<7)
+        damageCoopP2(20,e.pos,e.type);
       feed("ROBÔ CEO bateu no chão: <b>onda de choque!</b>");
     }else{
       for(var j=0;j<5+fp.orbBonus;j++)enemyShootAt(e,false,2.6,1.1,0.75);
@@ -1027,6 +1068,9 @@ function bossAbility(e,dist,toPlayer){
       e.attackAnim=1;AudioSys.explosion(e.pos);shake=Math.min(1,shake+0.7);
       spawnParticles(e.pos.x,0.4,e.pos.z,90,0xff5533,8,0.9,5,1.2);
       if(dist<8&&player.pos.y<0.6)damagePlayer(26,e.pos,e.type);
+      if(coopP2Alive()&&coopP2.pos.y<0.6&&
+         dist2D(e.pos.x,e.pos.z,coopP2.pos.x,coopP2.pos.z)<8)
+        damageCoopP2(26,e.pos,e.type);
       feed("BRUTO SUPREMO: <b>impacto sísmico!</b>");
     }else{
       for(var m=0;m<4+fp.orbBonus;m++)enemyShootAt(e,false,2.4,1.15,0.9);
@@ -1170,6 +1214,12 @@ function bomberDetonate(e){
   if(mode==="playing"){
     var pdmg=bomberPlayerDamage(dPlayer,player.pos.y);
     if(pdmg>0)damagePlayer(pdmg,e.pos,"bomber");
+    if(coopP2Alive()){
+      var cdmg=bomberPlayerDamage(
+        dist2D(e.pos.x,e.pos.z,coopP2.pos.x,coopP2.pos.z),
+        coopP2.pos.y);
+      if(cdmg>0)damageCoopP2(cdmg,e.pos,"bomber");
+    }
     if(typeof mission!=="undefined"&&mission&&
        mission.type==="protect"&&!mission.done&&!mission.failed){
       var pp=protectPos[currentMap];
@@ -1269,12 +1319,24 @@ function updateEnemies(dt){
     if(e.attackAnim>0)e.attackAnim=Math.max(0,e.attackAnim-dt*2.6);
     var coreTarget=(e.role==="core"&&typeof mission!=="undefined"&&mission&&
       mission.type==="protect"&&!mission.failed);
-    var tx=coreTarget?protectPos[currentMap].x:player.pos.x;
-    var tz=coreTarget?protectPos[currentMap].z:player.pos.z;
+    /* coop local (v1.5.2): parte dos inimigos persegue o P2.
+       tx/tz e distPlayer/toPlayer passam a ser do ALVO (núcleo,
+       P2 ou P1) — papéis, cerco, pavio e corpo a corpo leem
+       daqui sem caminho paralelo. P2 caído devolve o alvo pro
+       P1 na hora. Oclusão/LOD/esquiva continuam medidos da
+       câmera do P1 (distCam), porque quem renderiza é ele. */
+    var coopTarget=(!coreTarget&&e.coopTarget===2&&
+      typeof coopP2Alive==="function"&&coopP2Alive());
+    var tx=coreTarget?protectPos[currentMap].x
+      :(coopTarget?coopP2.pos.x:player.pos.x);
+    var tz=coreTarget?protectPos[currentMap].z
+      :(coopTarget?coopP2.pos.z:player.pos.z);
+    var ty=coreTarget?0:(coopTarget?coopP2.pos.y:player.pos.y);
     var toT=tmpV.set(tx-e.pos.x,0,tz-e.pos.z);
     var dist=toT.length();toT.normalize();
-    var toPlayer=hotV1.set(player.pos.x-e.pos.x,0,player.pos.z-e.pos.z);
+    var toPlayer=hotV1.set(tx-e.pos.x,0,tz-e.pos.z);
     var distPlayer=toPlayer.length();toPlayer.normalize();
+    var distCam=dist2D(e.pos.x,e.pos.z,player.pos.x,player.pos.z);
     e.group.rotation.y=Math.atan2(toT.x,toT.z);
     /* oclusão atrás de parede grossa (v1.3.3): sem linha de
        visão e longe, some do render e atualiza a 1/3 com dt
@@ -1282,11 +1344,11 @@ function updateEnemies(dt){
        parede (colisão roda igual no passo reduzido). */
     var stepDt=dt;
     if(mode==="playing"){
-      var hasLOS=distPlayer<=CONFIG.enemies.occlusion.hideDist||
+      var hasLOS=distCam<=CONFIG.enemies.occlusion.hideDist||
         cachedHasLineOfSight(e,player.pos.x,player.pos.y,
           player.pos.z,"player");
       var occ=occlusionDecision({sameMap:e.map===currentMap,
-        dist:distPlayer,hasLOS:hasLOS,boss:e.boss,
+        dist:distCam,hasLOS:hasLOS,boss:e.boss,
         marked:e.marked,fuse:e.fuseT>=0,
         aiming:e.role==="sniper"&&e.aiming,
         wasHidden:e.occluded});
@@ -1315,6 +1377,12 @@ function updateEnemies(dt){
       if(distPlayer<e.def.range&&e.attackCd<=0){
         e.attackCd=1.2;e.attackAnim=1;damagePlayer(e.def.dmg,e.pos,e.type);
       }
+      if(coopP2Alive()&&e.attackCd<=0&&
+         dist2D(e.pos.x,e.pos.z,coopP2.pos.x,coopP2.pos.z)<
+           e.def.range){
+        e.attackCd=1.2;e.attackAnim=1;
+        damageCoopP2(e.def.dmg,e.pos,e.type);
+      }
     }else if(flying){
       e.strafeT-=dt;
       if(e.strafeT<=0){e.strafeT=rand(1.2,2.6);e.strafeDir*=-1;}
@@ -1327,9 +1395,10 @@ function updateEnemies(dt){
       var baseY=e.boss?4.4:2.3;
       e.pos.y=damp(e.pos.y,baseY+Math.sin(gameTime*1.7+e.animT)*0.4,CONFIG.timing.smooth.droneHover,dt);
       moving=true;e.aiming=dist<24;
-      if(e.shootCd<=0&&dist<26&&cachedHasLineOfSight(e,tx,coreTarget?0:player.pos.y,tz,coreTarget?"core":"player")){
+      if(e.shootCd<=0&&dist<26&&cachedHasLineOfSight(e,tx,ty,tz,coreTarget?"core":(coopTarget?"coop":"player"))){
         e.shootCd=e.boss?rand(2.4,3.2):rand(1.9,2.7);
-        enemyShootAt(e,coreTarget,1,1,1);
+        enemyShootAt(e,coreTarget,1,1,1,
+          coopTarget?coopP2.pos:null);
       }
     }else{
       /* papéis em grupo */
@@ -1343,8 +1412,8 @@ function updateEnemies(dt){
         e.repositionT-=dt;e.strafeT-=dt;
         if(e.strafeT<=0){e.strafeT=rand(1.6,3);e.strafeDir*=-1;}
         var losS=distPlayer<scfg.maxShootDist+4&&
-          cachedHasLineOfSight(e,player.pos.x,player.pos.y,
-            player.pos.z,"player");
+          cachedHasLineOfSight(e,tx,ty,tz,
+            coopTarget?"coop":"player");
         var sDecision=sniperDecision(distPlayer,losS);
         if(!e.coverTarget||e.repositionT<=0){
           pickSniperCover(e);e.sniperMoving=true;e.noLosT=0;
@@ -1385,15 +1454,15 @@ function updateEnemies(dt){
               e.laserT=0.09;
               sniperLaserFromV.set(e.pos.x,
                 e.pos.y+(e.eyeY||2)*0.82,e.pos.z);
-              sniperLaserToV.set(player.pos.x,
-                player.pos.y+1.35,player.pos.z);
+              sniperLaserToV.set(tx,ty+1.35,tz);
               spawnTracer(sniperLaserFromV,sniperLaserToV,0xffb52e);
             }
             if(e.aimT>=scfg.aimSeconds){
               e.aimT=0;
               e.shootCd=rand(scfg.cooldownMin,scfg.cooldownMax);
               enemyShootAt(e,false,scfg.orbSpreadMul,
-                scfg.orbSpeedMul,scfg.orbDmgMul);
+                scfg.orbSpeedMul,scfg.orbDmgMul,
+                coopTarget?coopP2.pos:null);
               AudioSys.enemySniperShot(e.pos);
               pickSniperCover(e);e.sniperMoving=true;
               e.repositionT=scfg.repositionSeconds*rand(0.85,1.25);
@@ -1473,7 +1542,7 @@ function updateEnemies(dt){
             for(var ci=0;ci<cps.length;ci++){
               var cp=cps[ci];
               var d=dist2D(cp.x,cp.z,e.pos.x,e.pos.z)+
-                Math.max(0,9-dist2D(cp.x,cp.z,player.pos.x,player.pos.z))*1.6;
+                Math.max(0,9-dist2D(cp.x,cp.z,tx,tz))*1.6;
               /* cobertura protege o chefão (v1.3.3): ponto longe
                  dele perde prioridade */
               if(bossCover)d+=Math.max(0,
@@ -1490,7 +1559,7 @@ function updateEnemies(dt){
           var mate=enemies[pn];
           if(mate!==e&&mate.state==="active"&&
              mate.teamRole==="press"&&
-             dist2D(mate.pos.x,mate.pos.z,player.pos.x,player.pos.z)<8)
+             dist2D(mate.pos.x,mate.pos.z,tx,tz)<8)
             pressNear++;
         }
         if(e.coverPhase==="cover"&&e.coverTarget&&distPlayer>5.5&&
@@ -1503,8 +1572,11 @@ function updateEnemies(dt){
             vz=toPlayer.x*e.strafeDir*e.speed*0.35;moving=true;
             e.aiming=true;
             if(e.type==="bot"&&e.shootCd<=0&&distPlayer<24&&
-               cachedHasLineOfSight(e,player.pos.x,player.pos.y,player.pos.z,"player")){
-              e.shootCd=rand(2.4,3.4);enemyShootAt(e,false,1.3,0.92,0.85);
+               cachedHasLineOfSight(e,tx,ty,tz,
+                 coopTarget?"coop":"player")){
+              e.shootCd=rand(2.4,3.4);
+              enemyShootAt(e,false,1.3,0.92,0.85,
+                coopTarget?coopP2.pos:null);
             }
           }
         }else if(dist>e.def.range*0.82){
@@ -1519,8 +1591,10 @@ function updateEnemies(dt){
         vx=(toPlayer.x*rad2-toPlayer.z*e.strafeDir*0.65)*e.speed;
         vz=(toPlayer.z*rad2+toPlayer.x*e.strafeDir*0.65)*e.speed;
         moving=true;e.aiming=distPlayer<24;
-        if(e.shootCd<=0&&distPlayer<25&&cachedHasLineOfSight(e,player.pos.x,player.pos.y,player.pos.z,"player")){
-          e.shootCd=rand(2.3,3.3);enemyShootAt(e,false,1.25,0.95,0.85);
+        if(e.shootCd<=0&&distPlayer<25&&cachedHasLineOfSight(e,tx,ty,tz,coopTarget?"coop":"player")){
+          e.shootCd=rand(2.3,3.3);
+          enemyShootAt(e,false,1.25,0.95,0.85,
+            coopTarget?coopP2.pos:null);
         }
       }else{
         /* rusher / tank / core: avança pro seu ponto do cerco */
@@ -1560,7 +1634,8 @@ function updateEnemies(dt){
            e.type==="ceobot")
           spawnGroundRing(e.pos.x,e.pos.z,
             settings.colorblind?0xd55e00:0xffa53d,!!e.boss);
-        damagePlayer(e.def.dmg,e.pos,e.type);
+        if(coopTarget)damageCoopP2(e.def.dmg,e.pos,e.type);
+        else damagePlayer(e.def.dmg,e.pos,e.type);
       }
       if(!moving&&distPlayer>=e.def.range&&
          e.role!=="sniper"&&e.fuseT<0)e.aiming=false;
@@ -1577,7 +1652,7 @@ function updateEnemies(dt){
       }
     }
     /* esquiva quando o jogador mira nele */
-    if(!e.boss&&!e.cloaked&&e.dodgeCd<=0&&distPlayer<24&&distPlayer>3&&mode==="playing"){
+    if(!e.boss&&!e.cloaked&&e.dodgeCd<=0&&distCam<24&&distCam>3&&mode==="playing"){
       var toE=hotV2.set(e.pos.x-player.pos.x,
         (e.pos.y+(e.eyeY||1)*0.6)-(player.pos.y+1.68),e.pos.z-player.pos.z).normalize();
       if(camFwd.dot(toE)>0.995&&rollPerFrame(CONFIG.timing.chance.aimDodge,dt)){
@@ -1625,7 +1700,7 @@ function updateEnemies(dt){
     collideCircle(e.pos,e.def.radius,flying?99:0);
     e.group.position.x=e.pos.x;e.group.position.z=e.pos.z;
     if(!flying)e.group.position.y=e.pos.y;
-    applyEnemyLod(e,distPlayer);
+    applyEnemyLod(e,distCam);
     if(e.lodLevel>=2&&!e.boss){
       /* animação longe a meia taxa, com dt acumulado */
       e.animAccum+=dt;
@@ -1814,14 +1889,17 @@ function trimProjectilePool(list,max){
     releaseProjectileEntity(old);
   }
 }
-function fireEnemyOrb(e,spreadMul,speedMul,dmgMul,targetCore){
+function fireEnemyOrb(e,spreadMul,speedMul,dmgMul,targetCore,
+    targetPos){
   spreadMul=spreadMul||1;speedMul=speedMul||1;dmgMul=dmgMul||1;
   trimProjectilePool(projectiles,MAX_PROJECTILES[qualityLevel]||32);
   var from=hotV3.set(e.pos.x,
     e.pos.y+((e.type==="drone"||e.type==="dronemother")?-0.35:(e.eyeY||1.6)*0.72),e.pos.z);
   var target=targetCore
     ?hotV4.set(protectPos[currentMap].x,1.7,protectPos[currentMap].z)
-    :hotV4.set(player.pos.x,player.pos.y+1.35,player.pos.z);
+    :(targetPos
+      ?hotV4.set(targetPos.x,targetPos.y+1.35,targetPos.z)
+      :hotV4.set(player.pos.x,player.pos.y+1.35,player.pos.z));
   /* mira com pequeno erro pra dar chance de esquiva */
   target.x+=rand(-0.5,0.5)*spreadMul;target.y+=rand(-0.25,0.35)*spreadMul;
   target.z+=rand(-0.5,0.5)*spreadMul;
@@ -1854,6 +1932,16 @@ function updateProjectiles(dt){
       var yP=py+(mp.y-py)*tP;
       if(yP>player.pos.y+0.25&&yP<player.pos.y+1.95){
         hitT=tP;hitKind="player";
+      }
+    }
+    if(typeof coopP2Alive==="function"&&coopP2Alive()){
+      var tCoop=segmentCircleT(px,pz,mp.x,mp.z,
+        coopP2.pos.x,coopP2.pos.z,0.7);
+      if(tCoop>=0&&tCoop<hitT){
+        var yCoop=py+(mp.y-py)*tCoop;
+        if(yCoop>coopP2.pos.y+0.2&&yCoop<coopP2.pos.y+1.95){
+          hitT=tCoop;hitKind="coop";
+        }
       }
     }
     if(p.targetCore&&typeof mission!=="undefined"&&mission&&
@@ -1890,6 +1978,9 @@ function updateProjectiles(dt){
       }else if(hitKind==="player"&&mode==="playing"){
         damagePlayer(p.dmg,mp,p.srcType);
         spawnParticles(mp.x,mp.y,mp.z,18,0xff3355,3,0.5,4,1);
+      }else if(hitKind==="coop"&&mode==="playing"){
+        damageCoopP2(p.dmg,mp,p.srcType);
+        spawnParticles(mp.x,mp.y,mp.z,18,0xa78bfa,3,0.5,4,1);
       }else if(hitKind==="world"){
         spawnParticles(mp.x,Math.max(0.15,mp.y),mp.z,14,0xff8899,2.6,0.45,5,1);
       }

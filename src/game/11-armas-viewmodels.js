@@ -547,20 +547,48 @@ skinMatEntries.push({mat:meleeHandleMat,role:"accent",model:-1,
    clones de skin, funde por escopo animado (carregador/pump/
    slide/ferrolho/pamonha) com os materiais de skin/pulso/célula
    como "vivos" — skin e arma rara continuam recolorindo o
-   batch inteiro porque ele usa o material original */
+   batch inteiro porque ele usa o material original.
+   Fatia 3 (v1.4.9): clones do mesmo papel de skin fundem num
+   batch por escopo (mapa separa), com a cor original como
+   razão por vértice sobre a referência do papel — padrão
+   idêntico, skin/rara recolorem o papel inteiro de uma vez.
+   Pulso, célula e supressor quente ficam vivos separados:
+   animam cor/intensidade próprios. Cada batch de papel vira
+   entrada de skin com a cor de referência guardada. */
 weaponModels.forEach(function(m,modelIdx){
   var live=new Set();
-  skinMatEntries.forEach(function(e){
-    if(e.model===modelIdx)live.add(e.mat);});
   var a=m.anim||{};
+  var roleGroups=new Map();
+  skinMatEntries.forEach(function(e){
+    if(e.model!==modelIdx)return;
+    live.add(e.mat);
+    if(a.pulse&&e.mat===a.pulse.mat)return;
+    if(a.cellMat&&e.mat===a.cellMat)return;
+    roleGroups.set(e.mat,e.role);
+  });
   if(a.pulse)live.add(a.pulse.mat);
   if(a.cellMat)live.add(a.cellMat);
   if(a.heatMat)live.add(a.heatMat);
   var keepGroups=new Set();
   ["mag","pump","slide","bolt","charge","pam"].forEach(function(k){
     if(a[k]&&a[k].isGroup)keepGroups.add(a[k]);});
+  var descriptors=[];
   dynamicBatchStats.weapons+=mergeDynamicGroup(m.group,{
-    liveMats:live,keepGroups:keepGroups});
+    liveMats:live,keepGroups:keepGroups,
+    liveRoleGroups:roleGroups,collect:descriptors});
+  descriptors.forEach(function(d){
+    if(!d.weaponRole)return;
+    skinMatEntries.push({mat:d.mesh.material,
+      role:d.weaponRole,model:modelIdx,
+      base:d.mat.color.getHex(),
+      baseColor:d.mat.color.clone(),
+      baseEmissive:d.mat.emissive
+        ?d.mat.emissive.getHex():null,
+      baseRough:d.rough!==null&&d.rough!==undefined
+        ?d.rough:d.mat.roughness,
+      baseMetal:d.metal!==null&&d.metal!==undefined
+        ?d.metal:d.mat.metalness});
+  });
 });
 dynamicBatchStats.weapons+=mergeDynamicGroup(meleeGroup,{
   liveMats:new Set([meleeHandleMat])});
@@ -568,7 +596,10 @@ function applySkin(id){
   var def=CONFIG.skins.defs[id]||CONFIG.skins.defs.padrao;
   skinMatEntries.forEach(function(e){
     if(!def.colors){
-      e.mat.color.setHex(e.base);
+      /* batch de papel guarda a cor de referência sem
+         clamp de hex (acento reforçado passa de 1) */
+      if(e.baseColor)e.mat.color.copy(e.baseColor);
+      else e.mat.color.setHex(e.base);
       if(e.mat.emissive&&e.baseEmissive!==null)
         e.mat.emissive.setHex(e.baseEmissive);
       if(e.baseRough!==undefined)e.mat.roughness=e.baseRough;

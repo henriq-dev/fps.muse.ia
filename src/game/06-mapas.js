@@ -47,6 +47,10 @@ function applyMapVisibility(){
   if(rain&&currentMap!==1&&currentMap!==2)rain.visible=false;
   if(typeof syncAtmosphereVisibility==="function")
     syncAtmosphereVisibility();
+  /* instâncias de vidro/barril (v1.4.8): o visible por mapa
+     vem das listas acima; a escala zero de quebrado/
+     explodido sincroniza aqui também */
+  syncInteractableInstances();
 }
 var coreFlash=0,genFlash=0;
 var protectPos=[{x:0,z:0},{x:STREET_X,z:-20},{x:ROOF_X,z:-18},
@@ -94,8 +98,10 @@ function makeBarrel(x,z){
   cyl(0.48,0.48,0.1,MAT.darkMetal,0,0.28,0,g,18);
   cyl(0.4,0.4,0.07,MAT.darkMetal,0,1.29,0,g,18);
   var warn=box(0.5,0.34,0.03,MAT.amberGlow,0,0.62,0.46,g);warn.castShadow=false;
-  var b={group:g,mesh:body,x:x,z:z,hp:26,maxHp:26,exploded:false,map:mapOfX(x),
+  var b={group:g,mesh:body,x:x,z:z,baseX:x,baseZ:z,
+    hp:26,maxHp:26,exploded:false,map:mapOfX(x),
     collider:addCollider(x,z,0.95,0.95,1.3)};
+  b.collider.interactable=true; /* fora dos obstáculos do layout */
   body.userData.barrelRef=b;
   shootTargets.push(body);
   barrels.push(b);
@@ -118,8 +124,10 @@ function makeGlassPane(x,z,ry,w,h,yBase){
   box(0.1,h,0.1,MAT.darkMetal,-w/2, h/2,0,g);
   box(0.1,h,0.1,MAT.darkMetal,w/2,h/2,0,g);
   var horiz=Math.abs(Math.sin(ry))>0.5;
-  var gp={group:g,mesh:pane,x:x,z:z,hp:14, broken:false,map:mapOfX(x),
+  var gp={group:g,mesh:pane,x:x,z:z,baseX:x,baseZ:z,
+    w:w,h:h,hp:14,broken:false,map:mapOfX(x),
     collider:addCollider(x,z,horiz?0.24:w,horiz?w:0.24,(yBase||0)+h)};
+  gp.collider.interactable=true;
   pane.userData.glassRef=gp;
   shootTargets.push(pane);
   glassPanes.push(gp);
@@ -932,7 +940,126 @@ function buildInteractables(){
     else if(om===3)labObjects.push(obj);
   }
 }
+/* ----- Procedural semeado (v1.5.1, item 54 fatia 2) -----
+   O layout reposiciona barris/vidros EXISTENTES por seed
+   (regras puras na seção 03d): grupo, x/z lógico e colisor
+   andam juntos, a grade de colisão é remontada e as
+   instâncias sincronizam pela matriz local — nenhum objeto
+   ou draw novo. Seed da partida = mesmo layout no código
+   BH2; data = mesmo layout no desafio do dia; null (menu/
+   tutorial) = posições originais de construção. */
+function layoutItemsForMap(map){
+  var items=[];
+  barrels.forEach(function(b){
+    if(b.map!==map)return;
+    items.push({ent:b,kind:"barrel",x:b.baseX,z:b.baseZ,
+      hw:b.collider.hw,hd:b.collider.hd,movable:true});
+  });
+  glassPanes.forEach(function(g){
+    if(g.map!==map)return;
+    /* vidro da Rua Neon é fachada de prédio: não sai do lugar */
+    items.push({ent:g,kind:"glass",x:g.baseX,z:g.baseZ,
+      hw:g.collider.hw,hd:g.collider.hd,movable:map!==1});
+  });
+  return items;
+}
+function layoutObstaclesForMap(map){
+  var list=(typeof collidersByMap!=="undefined"&&
+    collidersByMap[map])||[];
+  return list.filter(function(c){
+    return !c.interactable&&c.h>0.3;
+  }).map(function(c){
+    return {x:c.x,z:c.z,hw:c.hw,hd:c.hd};
+  });
+}
+function layoutZonesForMap(map){
+  var cfg=CONFIG.item54.procedural,zones=[];
+  portals.forEach(function(p){
+    if(mapOfX(p.x)===map)
+      zones.push({x:p.x,z:p.z,r:cfg.portalClear});
+  });
+  var obj=protectPos[map];
+  if(obj)zones.push({x:obj.x,z:obj.z,r:cfg.objectiveClear});
+  elevators.forEach(function(el){
+    if(el.map===map)
+      zones.push({x:el.x,z:el.z,r:cfg.elevatorClear});
+  });
+  pickupPads.forEach(function(pd){
+    if((pd.map||0)===map)
+      zones.push({x:pd.x,z:pd.z,r:cfg.padClear});
+  });
+  /* nascimento do jogador (resetGame/switchMap) */
+  zones.push({x:mapCenterX(map),z:map===0?13.8:20,r:2.6});
+  return zones;
+}
+/* dados serializáveis do layout: é o que vai pro worker e
+   o que o fallback síncrono consome — mesma entrada, mesmo
+   resultado nos dois caminhos */
+function layoutJobData(seed,map){
+  var items=layoutItemsForMap(map);
+  return {seed:seed,map:map,centerX:mapCenterX(map),
+    items:items.map(function(it){
+      return {kind:it.kind,x:it.x,z:it.z,hw:it.hw,
+        hd:it.hd,movable:it.movable};
+    }),
+    obstacles:layoutObstaclesForMap(map),
+    zones:layoutZonesForMap(map)};
+}
+function currentLayoutSeed(){
+  if(typeof runMode==="undefined")return null;
+  return layoutSeedForRun(runMode,runSeed,runDailyKey,
+    typeof tutorialRun!=="undefined"&&tutorialRun);
+}
+function applyLayoutOffsets(map,offsets){
+  var items=layoutItemsForMap(map);
+  items.forEach(function(it,i){
+    var o=offsets&&offsets[i]?offsets[i]:{dx:0,dz:0};
+    var ent=it.ent;
+    ent.x=it.x+o.dx;ent.z=it.z+o.dz;
+    ent.group.position.x=ent.x;
+    ent.group.position.z=ent.z;
+    ent.group.updateMatrix();
+    ent.group.updateMatrixWorld(true);
+    ent.collider.x=ent.x;ent.collider.z=ent.z;
+  });
+  rebuildColliderGrid();
+  invalidateShootTargets(map);
+}
+/* aplica o layout da seed atual no mapa (cache do worker
+   quando houver; senão cálculo síncrono idêntico). Só
+   reposiciona: hp/quebrado/explodido continuam com o
+   resetInteractables de sempre. */
+function applyCurrentLayout(map){
+  map=map===undefined?currentMap:map;
+  var seed=currentLayoutSeed();
+  if(layoutAppliedSeeds[map]===seed)return seed;
+  var offsets=null;
+  if(seed!==null){
+    var key="layout:"+seed+":"+map;
+    offsets=layoutCache[key]||null;
+    if(!offsets){
+      var data=layoutJobData(seed,map);
+      offsets=proceduralLayout(data.seed,data.map,
+        data.centerX,data.items,data.obstacles,data.zones);
+      layoutCache[key]=offsets;
+      computeStats.fallback++;
+    }
+  }
+  applyLayoutOffsets(map,offsets);
+  layoutAppliedSeeds[map]=seed;
+  syncInteractableInstances();
+  return seed;
+}
+function restoreOriginalLayout(){
+  for(var map=0;map<4;map++){
+    if(layoutAppliedSeeds[map]===null)continue;
+    applyLayoutOffsets(map,null);
+    layoutAppliedSeeds[map]=null;
+  }
+  syncInteractableInstances();
+}
 function resetInteractables(){
+  applyCurrentLayout(currentMap);
   barrels.forEach(function(b){
     b.hp=b.maxHp;b.exploded=false;b.group.userData.keepHidden=false;
     b.group.visible=b.map===currentMap;
@@ -943,6 +1070,8 @@ function resetInteractables(){
     g.group.visible=g.map===currentMap;
     if(g.collider)g.collider.disabled=false;
   });
+  /* instâncias voltam a aparecer junto do estado (v1.4.8) */
+  syncInteractableInstances();
   /* item 9 (v1.1.2): barris/vidros restaurados voltam a ser alvo */
   invalidateShootTargets();
 }
@@ -1616,17 +1745,60 @@ function batchMaterialKey(mat){
   }
   if(mat.transparent||mat.opacity<1)return null;
   if(mat.isMeshStandardMaterial&&!mat.isMeshPhysicalMaterial){
+    /* v1.4.7: rugosidade/metal/env viram média do batch (como
+       o batch dinâmico já fazia desde a v1.3.0) em vez de
+       separar grupos. v1.4.9 (fatia 3): emissivo sem textura
+       viaja por vértice (aVertexEmissive), então não separa
+       mais; com emissiveMap a textura continua separando e o
+       emissivo uniforme fica na chave (fachada acesa). */
     return ["std",mat.map?mat.map.uuid:"-",
-      mat.emissive?mat.emissive.getHexString():"-",
-      mat.emissiveIntensity,
+      mat.emissiveMap&&mat.emissive
+        ?mat.emissive.getHexString():"-",
+      mat.emissiveMap?mat.emissiveIntensity:0,
       mat.emissiveMap?mat.emissiveMap.uuid:"-",
-      mat.roughness,mat.metalness,mat.envMapIntensity,
       mat.flatShading?1:0,mat.side].join("|");
   }
   return null;
 }
 function batchGeometrySignature(geo){
   return geo.type+"|"+JSON.stringify(geo.parameters||{});
+}
+/* emissivo absoluto de um material padrão sem emissiveMap,
+   pra viajar por vértice no batch (v1.4.9). Com emissiveMap
+   devolve zero: lá quem manda é a textura + uniforme, e a
+   chave do batch continua separando esses materiais. */
+function batchEmissiveOf(mat){
+  if(!mat||!mat.emissive||mat.emissiveMap)return[0,0,0];
+  var ei=typeof mat.emissiveIntensity==="number"
+    ?mat.emissiveIntensity:1;
+  return[mat.emissive.r*ei,mat.emissive.g*ei,
+    mat.emissive.b*ei];
+}
+/* material fundido padrão lê o emissivo do vértice: o
+   uniforme zera e o shader soma aVertexEmissive. Só entra em
+   geometria de mergeStaticGeometry (que sempre escreve o
+   atributo); material com emissiveMap não passa por aqui. */
+function patchVertexEmissiveMaterial(m){
+  if(!m||!m.isMeshStandardMaterial||m.emissiveMap)return m;
+  if(m.emissive)m.emissive.setRGB(0,0,0);
+  m.emissiveIntensity=1;
+  m.onBeforeCompile=function(shader){
+    shader.vertexShader=
+      "attribute vec3 aVertexEmissive;\n"+
+      "varying vec3 vBhVertexEmissive;\n"+
+      shader.vertexShader.replace("#include <begin_vertex>",
+        "#include <begin_vertex>\n"+
+        "vBhVertexEmissive=aVertexEmissive;");
+    shader.fragmentShader=
+      "varying vec3 vBhVertexEmissive;\n"+
+      shader.fragmentShader.replace(
+        "#include <emissivemap_fragment>",
+        "#include <emissivemap_fragment>\n"+
+        "totalEmissiveRadiance+=vBhVertexEmissive;");
+  };
+  m.customProgramCacheKey=function(){
+    return "bh-vertex-emissive";};
+  return m;
 }
 /* funde itens {mesh,matrix,color,uvRect?} numa geometria só, já
    em coordenadas do pai do batch (mundo pros mapas, local pro
@@ -1646,7 +1818,8 @@ function mergeStaticGeometry(items){
     }
   }
   var pos=new Float32Array(outVerts*3),nor=new Float32Array(outVerts*3),
-    uv=new Float32Array(outVerts*2),col=new Float32Array(outVerts*3);
+    uv=new Float32Array(outVerts*2),col=new Float32Array(outVerts*3),
+    emi=new Float32Array(outVerts*3),role=new Float32Array(outVerts);
   var idx=allIndexed?new Uint32Array(totalIndex):null;
   var vOff=0,iOff=0;
   var v=new THREE.Vector3(),n=new THREE.Vector3(),
@@ -1671,6 +1844,9 @@ function mergeStaticGeometry(items){
       uv[dst*2]=u;uv[dst*2+1]=w;
       col[dst*3]=it.color.r;col[dst*3+1]=it.color.g;
       col[dst*3+2]=it.color.b;
+      var e=it.emissive||[0,0,0];
+      emi[dst*3]=e[0];emi[dst*3+1]=e[1];emi[dst*3+2]=e[2];
+      role[dst]=it.liveRole||0;
     };
     if(allIndexed){
       for(var vi=0;vi<count;vi++)writeVert(vi,vOff+vi);
@@ -1691,6 +1867,10 @@ function mergeStaticGeometry(items){
   merged.setAttribute("normal",new THREE.BufferAttribute(nor,3));
   merged.setAttribute("uv",new THREE.BufferAttribute(uv,2));
   merged.setAttribute("color",new THREE.BufferAttribute(col,3));
+  merged.setAttribute("aVertexEmissive",
+    new THREE.BufferAttribute(emi,3));
+  merged.setAttribute("aLiveRole",
+    new THREE.BufferAttribute(role,1));
   if(idx)merged.setIndex(new THREE.BufferAttribute(idx,1));
   merged.computeBoundingSphere();
   return merged;
@@ -1700,7 +1880,7 @@ function batchMergedMaterial(matKey,firstMat){
     return new THREE.MeshBasicMaterial({vertexColors:true});
   var m=firstMat.clone();
   m.color.setRGB(1,1,1);m.vertexColors=true;
-  return m;
+  return patchVertexEmissiveMaterial(m);
 }
 /* atlas de letreiros de um mapa: células de 1056x288 (letreiro
    1024x256 + 16px de margem), UV remapeado por item */
@@ -1735,8 +1915,7 @@ function batchMergeGroup(group,keep){
     if(!o.isMesh||keep.indexOf(o)>=0)return;
     var matKey=batchMaterialKey(o.material);
     if(!matKey)return;
-    var key=matKey+"|"+(o.castShadow?1:0)+"|"+
-      (o.receiveShadow?1:0);
+    var key=matKey;
     if(!local.has(key))local.set(key,[]);
     o.updateMatrix();
     local.get(key).push({mesh:o,matKey:matKey});
@@ -1745,12 +1924,27 @@ function batchMergeGroup(group,keep){
     if(items.length<2)return;
     var mergeItems=items.map(function(it){
       return{mesh:it.mesh,matrix:it.mesh.matrix,
-        color:it.mesh.material.color};
+        color:it.mesh.material.color,
+        emissive:batchEmissiveOf(it.mesh.material)};
     });
+    var mergedMat=batchMergedMaterial(items[0].matKey,
+      items[0].mesh.material);
+    if(mergedMat.isMeshStandardMaterial){
+      var rough=0,metal=0,env=0;
+      items.forEach(function(it){
+        rough+=it.mesh.material.roughness||0;
+        metal+=it.mesh.material.metalness||0;
+        env+=it.mesh.material.envMapIntensity||0;});
+      mergedMat.roughness=rough/items.length;
+      mergedMat.metalness=metal/items.length;
+      mergedMat.envMapIntensity=env/items.length;
+    }
     var batch=new THREE.Mesh(mergeStaticGeometry(mergeItems),
-      batchMergedMaterial(items[0].matKey,items[0].mesh.material));
-    batch.castShadow=items[0].mesh.castShadow;
-    batch.receiveShadow=items[0].mesh.receiveShadow;
+      mergedMat);
+    batch.castShadow=items.some(function(it){
+      return it.mesh.castShadow;});
+    batch.receiveShadow=items.some(function(it){
+      return it.mesh.receiveShadow;});
     batch.matrixAutoUpdate=false;
     group.add(batch);
     items.forEach(function(it){group.remove(it.mesh);});
@@ -1770,6 +1964,14 @@ function batchMergeGroup(group,keep){
      rara/pulso da arma, cor da barra) funde só com ele mesmo e
      o batch USA o material original: recolor, opacidade e
      emissivo continuam valendo na hora;
+   - v1.4.9 (fatia 3): no inimigo, corpo/carapaça/acento/olho/
+     manto e o estático opaco do escopo fundem num batch só —
+     papel por vértice (aLiveRole), emissivo estático por
+     vértice e cor/flash/alfa vivos por instância no sync;
+   - v1.4.9: na arma, materiais vivos do mesmo papel de skin
+     (corpo/escuro/metal/acento, separados por mapa) fundem
+     num batch por escopo, com a cor original como razão por
+     vértice sobre a referência do papel;
    - material estático funde pela mesma chave do batch do mapa
      (batchMaterialKey) com vertex color — mesmos parâmetros
      físicos, mesmo pixel;
@@ -1780,13 +1982,29 @@ function batchMergeGroup(group,keep){
    Sombra: o batch projeta se as peças projetavam (chave inclui
    cast/receive), então a silhueta da sombra não muda. */
 var dynamicBatchStats={merged:0,batches:0,enemies:0,weapons:0,
-  other:0};
+  other:0,enemyScopeBatches:0,weaponRoleBatches:0};
+/* razão de cor por vértice do papel de skin (v1.4.9): a cor
+   original dividida pela referência do papel, componente a
+   componente. No padrão (material = referência) o pixel é o
+   original; na skin, a variação relativa entre peças do
+   mesmo papel sobrevive ao recolor. Puro pro autoteste. */
+function weaponRoleVertexColor(color,ref){
+  function ratio(c,r){return r>0.001?c/r:c;}
+  return[ratio(color.r,ref.r),ratio(color.g,ref.g),
+    ratio(color.b,ref.b)];
+}
 function mergeDynamicGroup(root,opts){
   opts=opts||{};
   var collect=opts.collect||null;
   var liveMats=opts.liveMats||new Set();
   var keepMeshes=opts.keepMeshes||new Set();
   var keepGroups=opts.keepGroups||new Set();
+  var enemyRoles=opts.enemyRoles||null;
+  var liveRoleGroups=opts.liveRoleGroups||null;
+  /* v1.4.7: inimigo funde até peça única do escopo — peça
+     solta não vira descritor e escapava do instancing entre
+     entidades (era o resto dos ~26 draws por inimigo) */
+  var mergeSingles=!!opts.mergeSingles;
   var mergedTotal=0;
   function processScope(scope,depth){
     depth=depth||0;
@@ -1798,23 +2016,53 @@ function mergeDynamicGroup(root,opts){
           node.matrix);
       if(!isScope&&node.isMesh&&!keepMeshes.has(node)&&
          node.material&&!Array.isArray(node.material)){
-        var mat=node.material,matKey=null,live=false;
-        if(liveMats.has(mat)){live=true;matKey="live|"+mat.uuid;}
+        var mat=node.material,matKey=null,live=false,
+          enemyRole=0,weaponRole=null;
+        var plainStd=mat.isMeshStandardMaterial&&
+          !mat.isMeshPhysicalMaterial&&!mat.map&&
+          !mat.emissiveMap&&!mat.flatShading&&
+          mat.side===THREE.FrontSide;
+        var plainBasic=mat.isMeshBasicMaterial&&!mat.map&&
+          mat.side===THREE.FrontSide;
+        if(enemyRoles&&enemyRoles.has(mat)&&
+            (plainStd||plainBasic)){
+          /* papel vivo do inimigo entra no batch do escopo;
+             transparente só aqui (camuflagem do fantasma) */
+          live=true;enemyRole=enemyRoles.get(mat);
+          matKey="enemyScope";
+        }else if(enemyRoles&&
+            ((plainStd&&!mat.transparent&&mat.opacity>=1)||
+             (plainBasic&&!mat.transparent&&mat.opacity>=1))){
+          /* estático opaco do escopo funde junto: difuso por
+             vértice, básico vira emissivo por vértice */
+          matKey="enemyScope";
+        }else if(liveRoleGroups&&liveRoleGroups.has(mat)){
+          /* papel de skin da arma; mapa continua separando
+             pra textura de painel/ruído não vazar pra peça
+             lisa do mesmo papel */
+          live=true;weaponRole=liveRoleGroups.get(mat);
+          matKey="liveRole|"+weaponRole+"|"+
+            (mat.map?mat.map.uuid:"-");
+        }
+        else if(liveMats.has(mat)){live=true;matKey="live|"+mat.uuid;}
         else if(mat.isMeshStandardMaterial&&
             !mat.isMeshPhysicalMaterial&&!mat.transparent&&
             mat.opacity>=1){
           /* estático opaco: rugosidade/metal viram média do
              batch (peças escuras/metálicas do mesmo escopo);
-             mapa/emissivo/lado continuam separando */
+             mapa/lado continuam separando, emissivo viaja
+             por vértice (v1.4.9) */
           matKey=["dynStd",mat.map?mat.map.uuid:"-",
-            mat.emissive?mat.emissive.getHexString():"-",
-            mat.emissiveIntensity,
+            mat.emissiveMap&&mat.emissive
+              ?mat.emissive.getHexString():"-",
+            mat.emissiveMap?mat.emissiveIntensity:0,
             mat.emissiveMap?mat.emissiveMap.uuid:"-",
             mat.flatShading?1:0,mat.side].join("|");
         }
         else matKey=batchMaterialKey(mat);
         if(matKey)items.push({mesh:node,matrix:matrix,mat:mat,
-          matKey:matKey,live:live});
+          matKey:matKey,live:live,enemyRole:enemyRole,
+          weaponRole:weaponRole});
       }
       var kids=node.children.slice();
       for(var i=0;i<kids.length;i++){
@@ -1835,21 +2083,60 @@ function mergeDynamicGroup(root,opts){
       groups.get(it.matKey).push(it);
     });
     groups.forEach(function(list){
-      if(list.length<2)return;
+      if(list.length<2&&!mergeSingles)return;
       var first=list[0];
+      var isEnemyScope=first.matKey==="enemyScope";
+      var isWeaponRole=!!first.weaponRole;
+      var refColor=first.mat.color||BATCH_WHITE;
       var mergeItems=list.map(function(it){
-        return{mesh:it.mesh,matrix:it.matrix,
-          color:it.live?BATCH_WHITE
-            :(it.mesh.material.color||BATCH_WHITE)};
+        var color,emissive=[0,0,0];
+        if(isEnemyScope){
+          if(it.enemyRole)color=BATCH_WHITE;
+          else if(it.mat.isMeshBasicMaterial){
+            /* básico estático: difuso preto, cor no emissivo
+               do vértice — mesmo pixel sem luz, um draw só */
+            color=BATCH_BLACK;
+            emissive=[it.mat.color.r,it.mat.color.g,
+              it.mat.color.b];
+          }else{
+            color=it.mat.color||BATCH_WHITE;
+            emissive=batchEmissiveOf(it.mat);
+          }
+        }else if(isWeaponRole){
+          var ratio=weaponRoleVertexColor(
+            it.mat.color||BATCH_WHITE,refColor);
+          color={r:ratio[0],g:ratio[1],b:ratio[2]};
+          emissive=batchEmissiveOf(it.mat);
+        }else if(it.live)color=BATCH_WHITE;
+        else{
+          color=it.mesh.material.color||BATCH_WHITE;
+          emissive=batchEmissiveOf(it.mat);
+        }
+        return{mesh:it.mesh,matrix:it.matrix,color:color,
+          emissive:emissive,liveRole:it.enemyRole||0};
       });
-      var material=first.live?first.mat
+      var material;
+      if(isEnemyScope){
+        material=enemyScopeMaterial(list);
+      }else if(isWeaponRole){
+        material=first.mat.clone();
+        material.vertexColors=true;
+        patchVertexEmissiveMaterial(material);
+      }else material=first.live?first.mat
         :batchMergedMaterial(first.matKey,first.mat);
-      if(!first.live&&material.isMeshStandardMaterial){
-        var rough=0,metal=0;
+      var roughAvg=null,metalAvg=null;
+      if(material.isMeshStandardMaterial&&
+          (!first.live||isEnemyScope||isWeaponRole)){
+        var rough=0,metal=0,stdCount=0;
         list.forEach(function(it){
-          rough+=it.mat.roughness||0;metal+=it.mat.metalness||0;});
-        material.roughness=rough/list.length;
-        material.metalness=metal/list.length;
+          if(!it.mat.isMeshStandardMaterial)return;
+          rough+=it.mat.roughness||0;
+          metal+=it.mat.metalness||0;stdCount++;});
+        if(stdCount){
+          roughAvg=rough/stdCount;metalAvg=metal/stdCount;
+          material.roughness=roughAvg;
+          material.metalness=metalAvg;
+        }
       }
       var batch=new THREE.Mesh(
         mergeStaticGeometry(mergeItems),material);
@@ -1864,8 +2151,12 @@ function mergeDynamicGroup(root,opts){
         return it.mesh.renderOrder||0;}));
       batch.matrixAutoUpdate=false;
       scope.add(batch);
+      if(isEnemyScope)dynamicBatchStats.enemyScopeBatches++;
+      if(isWeaponRole)dynamicBatchStats.weaponRoleBatches++;
       if(collect)collect.push({mesh:batch,scope:scope,
-        live:first.live,matKey:first.matKey});
+        live:first.live,matKey:first.matKey,mat:first.mat,
+        enemyScope:isEnemyScope,weaponRole:first.weaponRole,
+        rough:roughAvg,metal:metalAvg});
       list.forEach(function(it){
         if(it.mesh.userData&&it.mesh.userData.enemyRef){
           /* hitbox exata como proxy invisível de tiro */
@@ -1885,43 +2176,287 @@ function mergeDynamicGroup(root,opts){
 }
 
 /* Instancing dinâmico entre inimigos (v1.3.0, item 47): os
-   batches ESTÁTICOS de inimigos do mesmo tipo viram um
-   InstancedMesh por batch (geometria/material do primeiro da
-   espécie; os demais descartam a cópia). Por frame, a matriz
-   da instância é a matriz mundial do escopo animado daquela
-   entidade — perna/braço/cabeça continuam animando igual.
-   Batches "vivos" (flash/elite/camuflagem) ficam por entidade,
-   porque cor/opacidade são individuais. Barra de vida também
-   instancia (4 draws no total): cor e escala vão por
+   batches de inimigos do mesmo tipo viram um InstancedMesh
+   por batch (geometria/material do primeiro da espécie; os
+   demais descartam a cópia). Por frame, a matriz da instância
+   é a matriz mundial do escopo animado daquela entidade —
+   perna/braço/cabeça continuam animando igual. Barra de vida
+   também instancia (4 draws no total): cor e escala vão por
    instância, lidas dos refs que o jogo já mantém
-   (barFg/barFrame/barGhost). */
+   (barFg/barFrame/barGhost).
+   v1.4.7 (meta de draws): os batches "vivos" (flash/elite/
+   camuflagem/dano) entraram no mesmo instancing. A cor vai
+   por instanceColor, o emissivo do flash e a opacidade da
+   camuflagem vão em atributos instanciados (aEmissive/
+   aAlpha) lidos do material individual de cada entidade —
+   o jogo continua escrevendo em e.mats como sempre, e o
+   sync traduz pra instância. O material compartilhado do
+   conjunto é um clone neutro (branco, sem emissivo, opaco)
+   com patch de shader mínimo; transparent/depthWrite vêm
+   do material original (fantasma continua translúcido).
+   Peça única de escopo também funde (mergeSingles) pra
+   virar descritor em vez de draw solto por entidade. */
+/* valores por instância de um material vivo:
+   [r,g,b, emissivoR,emissivoG,emissivoB, alfa] — material
+   básico (acento/olho) não tem emissivo, opacidade ausente
+   vale 1. Puro de propósito: o autoteste confere sem GPU. */
+function enemyLiveInstanceValues(mat){
+  var c=(mat&&mat.color)||{r:1,g:1,b:1};
+  var em=mat&&mat.emissive?mat.emissive:null;
+  var ei=em?(mat.emissiveIntensity||0):0;
+  return[c.r,c.g,c.b,
+    em?em.r*ei:0,em?em.g*ei:0,em?em.b*ei:0,
+    mat&&typeof mat.opacity==="number"?mat.opacity:1];
+}
+function enemyLiveSharedMaterial(srcMat){
+  var m=srcMat.clone();
+  m.color.setRGB(1,1,1);
+  if(m.emissive)m.emissive.setRGB(0,0,0);
+  if(typeof m.emissiveIntensity==="number")
+    m.emissiveIntensity=1;
+  m.opacity=1;m.vertexColors=false;
+  m.onBeforeCompile=function(shader){
+    shader.vertexShader=
+      "attribute vec3 aEmissive;\n"+
+      "attribute float aAlpha;\n"+
+      "varying vec3 vBhEmissive;\n"+
+      "varying float vBhAlpha;\n"+
+      shader.vertexShader.replace("#include <begin_vertex>",
+        "#include <begin_vertex>\n"+
+        "vBhEmissive=aEmissive;\nvBhAlpha=aAlpha;");
+    shader.fragmentShader=
+      "varying vec3 vBhEmissive;\n"+
+      "varying float vBhAlpha;\n"+
+      shader.fragmentShader
+        .replace("#include <color_fragment>",
+          "#include <color_fragment>\n"+
+          "diffuseColor.a*=vBhAlpha;")
+        .replace("#include <emissivemap_fragment>",
+          "#include <emissivemap_fragment>\n"+
+          "totalEmissiveRadiance+=vBhEmissive;");
+  };
+  m.customProgramCacheKey=function(){
+    return "bh-live-instance";};
+  return m;
+}
+/* Batch de escopo do inimigo (v1.4.9, fatia 3): um draw por
+   escopo animado em vez de um por material. O vértice carrega
+   o papel (0 estático, 1 corpo, 2 carapaça, 3 acento, 4 olho,
+   5 manto) e o emissivo estático; a instância carrega cor+
+   alfa de cada papel vivo e o emissivo do flash (corpo e
+   carapaça piscam juntos, como sempre). Acento/olho eram
+   MeshBasicMaterial: viram difuso preto + emissivo da cor
+   viva, mesmo pixel sem luz. Estático mantém alfa 1 mesmo
+   no fantasma — só papel vivo camufla, como antes. */
+function enemyScopeInstanceValues(mats){
+  mats=mats||{};
+  function rgba(mat){
+    var v=enemyLiveInstanceValues(mat);
+    return[v[0],v[1],v[2],v[6]];
+  }
+  var flash=enemyLiveInstanceValues(mats.body);
+  return{body:rgba(mats.body),shell:rgba(mats.shell),
+    accent:rgba(mats.accent),eye:rgba(mats.eye),
+    cloak:rgba(mats.cloakDark),
+    flash:[flash[3],flash[4],flash[5]]};
+}
+function enemyScopeMaterial(list){
+  var transparent=list.some(function(it){
+    return it.enemyRole&&it.mat.transparent;});
+  var m=new THREE.MeshStandardMaterial({
+    color:0xffffff,vertexColors:true,
+    roughness:0.5,metalness:0.3,
+    transparent:transparent,opacity:1});
+  m.envMapIntensity=0.55;
+  m.onBeforeCompile=function(shader){
+    shader.vertexShader=
+      "attribute vec3 aVertexEmissive;\n"+
+      "attribute float aLiveRole;\n"+
+      "attribute vec4 aBody;\n"+
+      "attribute vec4 aShell;\n"+
+      "attribute vec4 aAccent;\n"+
+      "attribute vec4 aEye;\n"+
+      "attribute vec4 aCloak;\n"+
+      "attribute vec3 aFlash;\n"+
+      "varying vec3 vBhVertexEmissive;\n"+
+      "varying float vBhLiveRole;\n"+
+      "varying vec4 vBhBody;\n"+
+      "varying vec4 vBhShell;\n"+
+      "varying vec4 vBhAccent;\n"+
+      "varying vec4 vBhEye;\n"+
+      "varying vec4 vBhCloak;\n"+
+      "varying vec3 vBhFlash;\n"+
+      shader.vertexShader.replace("#include <begin_vertex>",
+        "#include <begin_vertex>\n"+
+        "vBhVertexEmissive=aVertexEmissive;\n"+
+        "vBhLiveRole=aLiveRole;\n"+
+        "vBhBody=aBody;vBhShell=aShell;\n"+
+        "vBhAccent=aAccent;vBhEye=aEye;\n"+
+        "vBhCloak=aCloak;vBhFlash=aFlash;");
+    shader.fragmentShader=
+      "varying vec3 vBhVertexEmissive;\n"+
+      "varying float vBhLiveRole;\n"+
+      "varying vec4 vBhBody;\n"+
+      "varying vec4 vBhShell;\n"+
+      "varying vec4 vBhAccent;\n"+
+      "varying vec4 vBhEye;\n"+
+      "varying vec4 vBhCloak;\n"+
+      "varying vec3 vBhFlash;\n"+
+      shader.fragmentShader
+        .replace("#include <color_fragment>",
+          "#include <color_fragment>\n"+
+          "vec3 bhEmissive=vBhVertexEmissive;\n"+
+          "if(vBhLiveRole>0.5&&vBhLiveRole<1.5){"+
+          "diffuseColor.rgb=vBhBody.rgb;"+
+          "diffuseColor.a*=vBhBody.a;bhEmissive=vBhFlash;}\n"+
+          "else if(vBhLiveRole>1.5&&vBhLiveRole<2.5){"+
+          "diffuseColor.rgb=vBhShell.rgb;"+
+          "diffuseColor.a*=vBhShell.a;bhEmissive=vBhFlash;}\n"+
+          "else if(vBhLiveRole>2.5&&vBhLiveRole<3.5){"+
+          "diffuseColor.rgb=vec3(0.0);"+
+          "diffuseColor.a*=vBhAccent.a;"+
+          "bhEmissive=vBhAccent.rgb;}\n"+
+          "else if(vBhLiveRole>3.5&&vBhLiveRole<4.5){"+
+          "diffuseColor.rgb=vec3(0.0);"+
+          "diffuseColor.a*=vBhEye.a;bhEmissive=vBhEye.rgb;}\n"+
+          "else if(vBhLiveRole>4.5){"+
+          "diffuseColor.rgb=vBhCloak.rgb;"+
+          "diffuseColor.a*=vBhCloak.a;bhEmissive=vec3(0.0);}")
+        .replace("#include <emissivemap_fragment>",
+          "#include <emissivemap_fragment>\n"+
+          "totalEmissiveRadiance=bhEmissive;");
+  };
+  m.customProgramCacheKey=function(){
+    return "bh-enemy-scope";};
+  return m;
+}
 var enemyInstanceSets=new Map();
 var allEnemyEntities=[];
 const ENEMY_INSTANCE_CAP=32;
 function registerEnemyInstances(e,descriptors){
-  var staticIdx=0;
+  var idx=0;
   descriptors.forEach(function(d){
-    if(d.live||d.scope===e.barGroup)return;
-    var key=e.type+"|"+(staticIdx++);
+    if(d.scope===e.barGroup)return;
+    var key=e.type+"|"+(idx++);
     var set=enemyInstanceSets.get(key);
     if(!set){
+      var material=d.enemyScope?d.mesh.material
+        :d.live?enemyLiveSharedMaterial(d.mat)
+        :d.mesh.material;
       var inst=new THREE.InstancedMesh(d.mesh.geometry,
-        d.mesh.material,ENEMY_INSTANCE_CAP);
+        material,ENEMY_INSTANCE_CAP);
       inst.castShadow=d.mesh.castShadow;
       inst.receiveShadow=d.mesh.receiveShadow;
       inst.renderOrder=d.mesh.renderOrder||0;
       inst.frustumCulled=false;
       inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       inst.count=0;inst.visible=false;
+      if(d.enemyScope){
+        /* cor+alfa por papel e flash do corpo, por instância */
+        ["aBody","aShell","aAccent","aEye","aCloak"]
+          .forEach(function(name){
+            var attr=new THREE.InstancedBufferAttribute(
+              new Float32Array(ENEMY_INSTANCE_CAP*4),4);
+            attr.setUsage(THREE.DynamicDrawUsage);
+            d.mesh.geometry.setAttribute(name,attr);
+          });
+        var flashAttr=new THREE.InstancedBufferAttribute(
+          new Float32Array(ENEMY_INSTANCE_CAP*3),3);
+        flashAttr.setUsage(THREE.DynamicDrawUsage);
+        d.mesh.geometry.setAttribute("aFlash",flashAttr);
+      }else if(d.live){
+        /* buffers por instância nascem com o conjunto pra
+           USE_INSTANCING_COLOR existir desde o 1º render */
+        inst.instanceColor=new THREE.InstancedBufferAttribute(
+          new Float32Array(ENEMY_INSTANCE_CAP*3),3);
+        inst.instanceColor.setUsage(THREE.DynamicDrawUsage);
+        var emAttr=new THREE.InstancedBufferAttribute(
+          new Float32Array(ENEMY_INSTANCE_CAP*3),3);
+        emAttr.setUsage(THREE.DynamicDrawUsage);
+        d.mesh.geometry.setAttribute("aEmissive",emAttr);
+        var alAttr=new THREE.InstancedBufferAttribute(
+          new Float32Array(ENEMY_INSTANCE_CAP).fill(1),1);
+        alAttr.setUsage(THREE.DynamicDrawUsage);
+        d.mesh.geometry.setAttribute("aAlpha",alAttr);
+      }
       scene.add(inst);
-      set={mesh:inst,entries:[]};
+      set={mesh:inst,entries:[],live:!!d.live,
+        enemyScope:!!d.enemyScope};
       enemyInstanceSets.set(key,set);
       dynamicBatchStats.instancedSets=
         (dynamicBatchStats.instancedSets||0)+1;
+      if(d.live)dynamicBatchStats.liveInstancedSets=
+        (dynamicBatchStats.liveInstancedSets||0)+1;
+      if(d.enemyScope)dynamicBatchStats.enemyScopeSets=
+        (dynamicBatchStats.enemyScopeSets||0)+1;
     }
     if(d.scope&&d.mesh.parent===d.scope)d.scope.remove(d.mesh);
-    set.entries.push({entity:e,scope:d.scope});
+    set.entries.push({entity:e,scope:d.scope,
+      mat:d.live?d.mat:null});
   });
+}
+/* Peças "keep" (olho que pulsa, LED, núcleo, anel, halo,
+   ferrão, faísca do pavio) animam pela própria matriz, então
+   instanciam pela matriz mundial da malha — que fica no grupo
+   como proxy invisível (layer de tiro), preservando LOD,
+   detalhe e animação. Material vivo segue o mesmo caminho
+   cor/emissivo/alfa por instância dos batches. */
+function registerEnemyKeepInstances(e,keepList,liveMats){
+  var seen=new Set(),idx=0;
+  keepList.forEach(function(mesh){
+    if(!mesh||seen.has(mesh))return;
+    seen.add(mesh);
+    var key=e.type+"|keep|"+(idx++);
+    var live=liveMats.has(mesh.material);
+    var set=enemyInstanceSets.get(key);
+    if(!set){
+      /* geometria viva é clonada: a original pode vir do
+         cache compartilhado e não pode ganhar atributo
+         instanciado de um conjunto só */
+      var geo=live?mesh.geometry.clone():mesh.geometry;
+      var material=live
+        ?enemyLiveSharedMaterial(mesh.material)
+        :mesh.material;
+      var inst=new THREE.InstancedMesh(geo,material,
+        ENEMY_INSTANCE_CAP);
+      inst.castShadow=mesh.castShadow;
+      inst.receiveShadow=mesh.receiveShadow;
+      inst.renderOrder=mesh.renderOrder||0;
+      inst.frustumCulled=false;
+      inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      inst.count=0;inst.visible=false;
+      if(live){
+        inst.instanceColor=new THREE.InstancedBufferAttribute(
+          new Float32Array(ENEMY_INSTANCE_CAP*3),3);
+        inst.instanceColor.setUsage(THREE.DynamicDrawUsage);
+        var emAttr=new THREE.InstancedBufferAttribute(
+          new Float32Array(ENEMY_INSTANCE_CAP*3),3);
+        emAttr.setUsage(THREE.DynamicDrawUsage);
+        geo.setAttribute("aEmissive",emAttr);
+        var alAttr=new THREE.InstancedBufferAttribute(
+          new Float32Array(ENEMY_INSTANCE_CAP).fill(1),1);
+        alAttr.setUsage(THREE.DynamicDrawUsage);
+        geo.setAttribute("aAlpha",alAttr);
+      }
+      scene.add(inst);
+      set={mesh:inst,entries:[],live:live};
+      enemyInstanceSets.set(key,set);
+      dynamicBatchStats.instancedSets=
+        (dynamicBatchStats.instancedSets||0)+1;
+      if(live)dynamicBatchStats.liveInstancedSets=
+        (dynamicBatchStats.liveInstancedSets||0)+1;
+    }
+    mesh.layers.set(CONFIG.batch.proxyLayer);
+    set.entries.push({entity:e,scope:null,mesh:mesh,
+      mat:live?mesh.material:null});
+  });
+}
+function enemyEntryVisible(en){
+  if(!en.entity.group.visible)return false;
+  if(!en.mesh)return true;
+  for(var o=en.mesh;o;o=o.parent)
+    if(o.visible===false)return false;
+  return true;
 }
 var barInstanceMeshes=null;
 function ensureBarInstances(){
@@ -1969,15 +2504,68 @@ var instanceLocalScratch=new THREE.Matrix4();
 function syncEnemyInstances(){
   enemyInstanceSets.forEach(function(set){
     var n=0;
+    var emAttr=set.live&&!set.enemyScope
+      ?set.mesh.geometry.getAttribute("aEmissive"):null;
+    var alAttr=set.live&&!set.enemyScope
+      ?set.mesh.geometry.getAttribute("aAlpha"):null;
+    var scopeAttrs=set.enemyScope?{
+      body:set.mesh.geometry.getAttribute("aBody"),
+      shell:set.mesh.geometry.getAttribute("aShell"),
+      accent:set.mesh.geometry.getAttribute("aAccent"),
+      eye:set.mesh.geometry.getAttribute("aEye"),
+      cloak:set.mesh.geometry.getAttribute("aCloak"),
+      flash:set.mesh.geometry.getAttribute("aFlash")}:null;
     for(var i=0;i<set.entries.length&&n<ENEMY_INSTANCE_CAP;i++){
       var en=set.entries[i];
-      if(!en.entity.group.visible)continue;
-      en.scope.updateWorldMatrix(true,false);
-      set.mesh.setMatrixAt(n++,en.scope.matrixWorld);
+      if(!enemyEntryVisible(en))continue;
+      var src=en.mesh||en.scope;
+      src.updateWorldMatrix(true,false);
+      set.mesh.setMatrixAt(n,src.matrixWorld);
+      if(set.enemyScope){
+        /* papel vivo por instância, lido dos materiais que
+           o jogo já atualiza (flash, elite, dano, fase,
+           camuflagem, morte) — e.mats continua a verdade */
+        var sv=enemyScopeInstanceValues(en.entity.mats);
+        scopeAttrs.body.setXYZW(n,sv.body[0],sv.body[1],
+          sv.body[2],sv.body[3]);
+        scopeAttrs.shell.setXYZW(n,sv.shell[0],sv.shell[1],
+          sv.shell[2],sv.shell[3]);
+        scopeAttrs.accent.setXYZW(n,sv.accent[0],
+          sv.accent[1],sv.accent[2],sv.accent[3]);
+        scopeAttrs.eye.setXYZW(n,sv.eye[0],sv.eye[1],
+          sv.eye[2],sv.eye[3]);
+        scopeAttrs.cloak.setXYZW(n,sv.cloak[0],sv.cloak[1],
+          sv.cloak[2],sv.cloak[3]);
+        scopeAttrs.flash.setXYZ(n,sv.flash[0],sv.flash[1],
+          sv.flash[2]);
+      }else if(set.live){
+        /* cor/emissivo/alfa da entidade, lidos do material
+           individual que o jogo já atualiza (flash, elite,
+           dano, camuflagem, morte) */
+        var v=enemyLiveInstanceValues(en.mat);
+        set.mesh.instanceColor.setXYZ(n,v[0],v[1],v[2]);
+        if(emAttr)emAttr.setXYZ(n,v[3],v[4],v[5]);
+        if(alAttr)alAttr.setX(n,v[6]);
+      }
+      n++;
     }
     set.mesh.count=n;
     set.mesh.visible=n>0;
-    if(n>0)set.mesh.instanceMatrix.needsUpdate=true;
+    if(n>0){
+      set.mesh.instanceMatrix.needsUpdate=true;
+      if(set.enemyScope){
+        scopeAttrs.body.needsUpdate=true;
+        scopeAttrs.shell.needsUpdate=true;
+        scopeAttrs.accent.needsUpdate=true;
+        scopeAttrs.eye.needsUpdate=true;
+        scopeAttrs.cloak.needsUpdate=true;
+        scopeAttrs.flash.needsUpdate=true;
+      }else if(set.live){
+        set.mesh.instanceColor.needsUpdate=true;
+        if(emAttr)emAttr.needsUpdate=true;
+        if(alAttr)alAttr.needsUpdate=true;
+      }
+    }
   });
   var bars=ensureBarInstances();
   var bn=0;
@@ -2018,6 +2606,7 @@ function syncEnemyInstances(){
 }
 var blinkColorScratch=new THREE.Color();
 var BATCH_WHITE=new THREE.Color(1,1,1);
+var BATCH_BLACK=new THREE.Color(0,0,0);
 function batchStaticScene(){
   scene.updateMatrixWorld(true);
   var streetSet=new Set(streetObjects),roofSet=new Set(roofObjects),
@@ -2068,16 +2657,20 @@ function batchStaticScene(){
     var map=mapOfObject(o);
     var blink=blinkByMat.get(o.material);
     if(blink){
-      var bk=map+"|"+batchGeometrySignature(o.geometry)+"|"+
-        (o.castShadow?1:0)+"|"+(o.receiveShadow?1:0);
+      var bk=map+"|"+batchGeometrySignature(o.geometry);
       if(!blinkGroups.has(bk))blinkGroups.set(bk,[]);
       blinkGroups.get(bk).push({mesh:o,map:map,blink:blink});
       return;
     }
     var matKey=batchMaterialKey(o.material);
     if(!matKey)return;
-    var key=map+"|"+matKey+"|"+(o.castShadow?1:0)+"|"+
-      (o.receiveShadow?1:0);
+    /* v1.4.7: cast/receive não separam grupo (batch projeta/
+       recebe se alguma peça projetava/recebia, como no batch
+       dinâmico): pares cast/não-cast do mesmo material viram
+       um draw de cena e um de sombra; peça miúda que não
+       projetava passa a projetar junto — sombra um pouco mais
+       cheia, draw a menos nos dois passes */
+    var key=map+"|"+matKey;
     if(!groups.has(key))groups.set(key,[]);
     groups.get(key).push({mesh:o,map:map,matKey:matKey});
   });
@@ -2094,13 +2687,28 @@ function batchStaticScene(){
     var map=items[0].map,matKey=items[0].matKey;
     var mergeItems=items.map(function(it){
       return{mesh:it.mesh,matrix:it.mesh.matrixWorld,
-        color:it.mesh.material.color||BATCH_WHITE};
+        color:it.mesh.material.color||BATCH_WHITE,
+        emissive:batchEmissiveOf(it.mesh.material)};
     });
     var material=matKey==="sign"?buildSignAtlas(mergeItems)
       :batchMergedMaterial(matKey,items[0].mesh.material);
+    if(material.isMeshStandardMaterial){
+      /* média de rugosidade/metal/env do grupo (v1.4.7):
+         a chave não separa mais por esses parâmetros */
+      var rough=0,metal=0,env=0;
+      items.forEach(function(it){
+        rough+=it.mesh.material.roughness||0;
+        metal+=it.mesh.material.metalness||0;
+        env+=it.mesh.material.envMapIntensity||0;});
+      material.roughness=rough/items.length;
+      material.metalness=metal/items.length;
+      material.envMapIntensity=env/items.length;
+    }
     var batch=new THREE.Mesh(mergeStaticGeometry(mergeItems),material);
-    batch.castShadow=items[0].mesh.castShadow;
-    batch.receiveShadow=items[0].mesh.receiveShadow;
+    batch.castShadow=items.some(function(it){
+      return it.mesh.castShadow;});
+    batch.receiveShadow=items.some(function(it){
+      return it.mesh.receiveShadow;});
     batch.matrixAutoUpdate=false;
     batch.userData.batchMap=map;
     scene.add(batch);
@@ -2122,8 +2730,10 @@ function batchStaticScene(){
     var map=items[0].map;
     var inst=new THREE.InstancedMesh(items[0].mesh.geometry,
       new THREE.MeshBasicMaterial({color:0xffffff}),items.length);
-    inst.castShadow=items[0].mesh.castShadow;
-    inst.receiveShadow=items[0].mesh.receiveShadow;
+    inst.castShadow=items.some(function(it){
+      return it.mesh.castShadow;});
+    inst.receiveShadow=items.some(function(it){
+      return it.mesh.receiveShadow;});
     inst.matrixAutoUpdate=false;
     inst.userData.batchMap=map;
     items.forEach(function(it,i){
@@ -2172,6 +2782,167 @@ function batchStaticScene(){
       :mapOfObject(o);
     batchStats.perMap[map].after++;
   });
+}
+/* ----- 06.4 · Instancing de interativos (v1.4.8) -----
+   Meta de draws, fatia 2: vidros e barris ficavam fora do
+   batch estático porque quebram/explodem por grupo — cada
+   vidro custava 3 draws (painel físico, brilho e moldura
+   fundida) e cada barril 1 + peças internas fundidas. Na Rua
+   Neon são 16 vidros: ~38 draws de cena só neles no frustum
+   do perfil onda-cheia, o maior resíduo da cena estática.
+   Agora o visual de todos os vidros/barris de um mapa vira
+   InstancedMesh por tipo de peça (painel, brilho, moldura
+   como caixa unitária escalada, corpo do barril e cada tipo
+   de peça interna): 3 draws de vidro + ~3 de barril por mapa,
+   independente da contagem. O estado continua onde sempre
+   esteve (gp.broken/b.exploded, colisor, hp): quebrar/
+   explodir/restaurar só sincroniza a escala da instância
+   (zero = some), e painel/corpo originais ficam como proxy
+   invisível na layer de tiro, igual ao cenário fundido —
+   raycast, dano e LOS não percebem a troca. A matriz de
+   cada instância é local (grupo × local no sync): desde a
+   v1.5.1 o layout procedural move o grupo por seed e a
+   instância acompanha; quebrar/explodir continua escala
+   zero no sync. */
+var interactableInstanceSets=[];
+var interactableStats={glass:0,barrels:0,sets:0,
+  drawsBefore:0,drawsAfter:0,perMap:[
+  {glass:0,barrels:0,before:0,after:0},
+  {glass:0,barrels:0,before:0,after:0},
+  {glass:0,barrels:0,before:0,after:0},
+  {glass:0,barrels:0,before:0,after:0}]};
+var INTERACTABLE_ZERO_MATRIX=null;
+/* plano de draws puro (autoteste): vidro 3 peças/painel,
+   barril corpo + tipos internos; depois, 1 draw por tipo
+   de peça do mapa que tem o interativo */
+function interactableDrawPlan(panes,barrelCount,internalTypes){
+  return{before:panes*3+barrelCount*(1+internalTypes),
+    after:(panes?3:0)+(barrelCount?1+internalTypes:0)};
+}
+var INTERACTABLE_TMP_MATRIX=null;
+function syncInteractableInstances(){
+  if(typeof interactableInstanceSets==="undefined"||
+     !interactableInstanceSets)return;
+  if(!INTERACTABLE_ZERO_MATRIX)
+    INTERACTABLE_ZERO_MATRIX=
+      new THREE.Matrix4().makeScale(0,0,0);
+  if(!INTERACTABLE_TMP_MATRIX)
+    INTERACTABLE_TMP_MATRIX=new THREE.Matrix4();
+  interactableInstanceSets.forEach(function(set){
+    set.entries.forEach(function(en,i){
+      var off=en.ent.broken||en.ent.exploded||
+        en.ent.map!==currentMap;
+      /* matriz local × grupo: o layout procedural (v1.5.1)
+         move o grupo e a instância acompanha no sync */
+      set.mesh.setMatrixAt(i,off?INTERACTABLE_ZERO_MATRIX:
+        INTERACTABLE_TMP_MATRIX.multiplyMatrices(
+          en.ent.group.matrixWorld,en.local));
+    });
+    set.mesh.instanceMatrix.needsUpdate=true;
+  });
+}
+function buildInteractableInstances(){
+  scene.updateMatrixWorld(true);
+  /* peças internas do barril: geometria/material fundidos do
+     primeiro barril servem de molde pra todos (construção
+     idêntica, só a posição do grupo muda) */
+  var template=barrels.length
+    ?barrels[0].group.children.filter(function(o){
+       return o.isMesh&&o!==barrels[0].mesh;})
+    :[];
+  var mapLists=[datacenterObjects,streetObjects,
+    roofObjects,labObjects];
+  function addSet(map,geo,mat,entries,cast,receive){
+    if(!entries.length)return;
+    var inst=new THREE.InstancedMesh(geo,mat,entries.length);
+    inst.castShadow=!!cast;inst.receiveShadow=!!receive;
+    inst.frustumCulled=false;inst.matrixAutoUpdate=false;
+    inst.userData.batchMap=map;
+    inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    scene.add(inst);
+    mapLists[map].push(inst);
+    interactableInstanceSets.push({mesh:inst,entries:entries});
+    interactableStats.sets++;
+  }
+  /* matriz LOCAL da peça (v1.5.1): o sync compõe grupo ×
+     local, então o layout procedural move o grupo e a
+     instância acompanha sem reconstruir conjunto nenhum */
+  function localMatrix(x,y,z,sx,sy,sz,rz){
+    return new THREE.Matrix4().compose(
+      new THREE.Vector3(x,y,z),
+      new THREE.Quaternion().setFromEuler(
+        new THREE.Euler(0,0,rz||0)),
+      new THREE.Vector3(sx,sy,sz));
+  }
+  for(var map=0;map<4;map++){
+    var panes=glassPanes.filter(function(g){
+      return g.map===map;});
+    var brls=barrels.filter(function(b){
+      return b.map===map;});
+    var plan=interactableDrawPlan(panes.length,brls.length,
+      template.length);
+    interactableStats.glass+=panes.length;
+    interactableStats.barrels+=brls.length;
+    interactableStats.drawsBefore+=plan.before;
+    interactableStats.drawsAfter+=plan.after;
+    interactableStats.perMap[map]={glass:panes.length,
+      barrels:brls.length,before:plan.before,
+      after:plan.after};
+    if(panes.length){
+      var paneEntries=[],shineEntries=[],frameEntries=[];
+      panes.forEach(function(gp){
+        paneEntries.push({ent:gp,local:localMatrix(0,gp.h/2,0,gp.w,gp.h,1)});
+        shineEntries.push({ent:gp,local:localMatrix(-gp.w*0.2,gp.h/2,0.012,
+          gp.w*0.32,gp.h*0.9,1,0.35)});
+        frameEntries.push({ent:gp,local:localMatrix(0,gp.h+0.03,0,gp.w+0.12,0.1,0.1)});
+        frameEntries.push({ent:gp,local:localMatrix(0,0.03,0,gp.w+0.12,0.1,0.1)});
+        frameEntries.push({ent:gp,local:localMatrix(-gp.w/2,gp.h/2,0,0.1,gp.h,0.1)});
+        frameEntries.push({ent:gp,local:localMatrix(gp.w/2,gp.h/2,0,0.1,gp.h,0.1)});
+      });
+      addSet(map,new THREE.PlaneGeometry(1,1),
+        glassPaneMat,paneEntries,false,false);
+      addSet(map,new THREE.PlaneGeometry(1,1),
+        glassShineMat,shineEntries,false,false);
+      addSet(map,new THREE.BoxGeometry(1,1,1),
+        MAT.darkMetal,frameEntries,false,true);
+    }
+    if(brls.length){
+      addSet(map,brls[0].mesh.geometry,brls[0].mesh.material,
+        brls.map(function(b){b.mesh.updateMatrix();
+          return{ent:b,local:b.mesh.matrix.clone()};}),
+        true,true);
+      template.forEach(function(tpl){
+        /* a geometria do molde já nasce em coordenadas
+           locais do grupo (batchMergeGroup funde com a
+           matriz local de cada peça: anéis/tampa/aviso nas
+           alturas certas dentro da geometria, bounding box
+           y 0,23–1,33) e a malha do molde fica na origem do
+           grupo; a instância compõe grupo × local do molde
+           pra deixar a transformação explícita */
+        tpl.updateMatrix();
+        addSet(map,tpl.geometry,tpl.material,
+          brls.map(function(b){return{ent:b,
+            local:tpl.matrix.clone()};}),
+          tpl.castShadow,tpl.receiveShadow);
+      });
+    }
+  }
+  /* originais saem de cena: painel/corpo viram proxy de tiro
+     (layer 1, sem sombra), o resto é removido do grupo — o
+     visual agora é a instância */
+  glassPanes.forEach(function(gp){
+    gp.mesh.layers.set(CONFIG.batch.proxyLayer);
+    gp.mesh.castShadow=false;gp.mesh.receiveShadow=false;
+    gp.group.children.slice().forEach(function(o){
+      if(o.isMesh&&o!==gp.mesh)gp.group.remove(o);});
+  });
+  barrels.forEach(function(b){
+    b.mesh.layers.set(CONFIG.batch.proxyLayer);
+    b.mesh.castShadow=false;b.mesh.receiveShadow=false;
+    b.group.children.slice().forEach(function(o){
+      if(o.isMesh&&o!==b.mesh)b.group.remove(o);});
+  });
+  syncInteractableInstances();
 }
 /* Pacote visual 4 (v1.4.6): oclusão falsa estática + feixes.
    - AO de base: plano com gradiente escuro sob os maiores
@@ -2263,7 +3034,8 @@ function syncBeamVisibility(profileName){
 buildStreet();buildRoof();buildLab();buildInteractables();
 buildVisual3Atmosphere();
 buildVisual4Static();
-batchStaticScene();applyMapVisibility();
+batchStaticScene();buildInteractableInstances();
+applyMapVisibility();
 /* marca mapa de cada colisor/alvo/portal pela posição */
 colliders.forEach(function(c){c.map=mapOfX(c.x);});
 /* ----- 06.1 · Grade espacial de colisão e alvos de tiro -----
@@ -2279,14 +3051,25 @@ var colliderGrid=[new Map(),new Map(),new Map(),new Map()],colliderGridStamp=0;
 function gridCellKey(gx,gz){return (gx+64)*128+(gz+64);}
 var collidersByMap=[[],[],[],[]];
 colliders.forEach(function(c){
-  var grid=colliderGrid[c.map||0],x0=Math.floor((c.x-c.hw)/ENEMY_GRID_CELL),x1=Math.floor((c.x+c.hw)/ENEMY_GRID_CELL);
-  var z0=Math.floor((c.z-c.hd)/ENEMY_GRID_CELL),z1=Math.floor((c.z+c.hd)/ENEMY_GRID_CELL);
   collidersByMap[c.map||0].push(c);
-  for(var gx=x0;gx<=x1;gx++)for(var gz=z0;gz<=z1;gz++){
-    var key=gridCellKey(gx,gz),cell=grid.get(key);
-    if(!cell){cell=[];grid.set(key,cell);}cell.push(c);
-  }
 });
+/* grade remontável (v1.5.1): o layout procedural move
+   colisores de barril/vidro entre partidas, então a grade
+   espacial precisa ser refeita a partir das posições
+   atuais — mesmo conjunto e mesma ordem de inserção da
+   construção original, só as células mudam */
+function rebuildColliderGrid(){
+  colliderGrid=[new Map(),new Map(),new Map(),new Map()];
+  colliders.forEach(function(c){
+    var grid=colliderGrid[c.map||0],x0=Math.floor((c.x-c.hw)/ENEMY_GRID_CELL),x1=Math.floor((c.x+c.hw)/ENEMY_GRID_CELL);
+    var z0=Math.floor((c.z-c.hd)/ENEMY_GRID_CELL),z1=Math.floor((c.z+c.hd)/ENEMY_GRID_CELL);
+    for(var gx=x0;gx<=x1;gx++)for(var gz=z0;gz<=z1;gz++){
+      var key=gridCellKey(gx,gz),cell=grid.get(key);
+      if(!cell){cell=[];grid.set(key,cell);}cell.push(c);
+    }
+  });
+}
+rebuildColliderGrid();
 var colliderScan={grid:null,cx:0,cz:0,gx:0,gz:0,cell:null,i:0,stamp:0};
 function colliderScanStart(x,z,map){
   var sc=colliderScan;

@@ -216,10 +216,20 @@ function explodeAt(pos,radius,dmg,hurtPlayer,sourceKind){
   if(hurtPlayer&&dPlayer<radius*0.8&&mode==="playing")
     damagePlayer(Math.round(dmg*0.32*clamp(1-dPlayer/(radius*0.8),0.2,1)),
       pos,damageSourceKind);
+  /* coop local (v1.5.2): explosão é área — pega o P2 na
+     mesma regra do P1, inclusive fogo amigo do lança */
+  if(hurtPlayer&&mode==="playing"&&
+     typeof coopP2Alive==="function"&&coopP2Alive()){
+    var dCoop=dist2D(pos.x,pos.z,coopP2.pos.x,coopP2.pos.z);
+    if(dCoop<radius*0.8)
+      damageCoopP2(Math.round(dmg*0.32*
+        clamp(1-dCoop/(radius*0.8),0.2,1)),pos,damageSourceKind);
+  }
 }
 function explodeBarrel(b){
   if(b.exploded)return;
   b.exploded=true;b.group.visible=false;b.group.userData.keepHidden=true;
+  syncInteractableInstances(); /* instância some junto (v1.4.8) */
   if(b.collider)b.collider.disabled=true;
   invalidateShootTargets(b.map); /* item 9: sai da lista de alvos */
   addScore(50,"Barril explosivo");
@@ -234,6 +244,7 @@ function damageBarrel(b,dmg){
 function breakGlass(g,point){
   if(g.broken)return;
   g.broken=true;g.group.visible=false;g.group.userData.keepHidden=true;
+  syncInteractableInstances(); /* instância some junto (v1.4.8) */
   if(g.collider)g.collider.disabled=true;
   invalidateShootTargets(g.map); /* item 9: sai da lista de alvos */
   AudioSys.glassBreak(point||g);
@@ -283,7 +294,7 @@ function tryMelee(){
     hits++;
     /* countHit=false: corpo a corpo não infla a precisão dos tiros;
        hitmarker/número/som vêm do damageEnemy (feedback v1.0.6) */
-    damageEnemy(e,CONFIG.melee.damage,"body",
+    damageEnemy(e,CONFIG.melee.damage*modMultiplier("weaponDamage"),"body",
       meleePointV.set(e.pos.x,centerY,e.pos.z),meleeDirV,false);
     if(e.state!=="dying"&&!e.boss){
       e.knock.x+=fx*CONFIG.melee.knockback;
@@ -310,7 +321,8 @@ function throwGrenade(){
   ent.mesh.position.y-=0.12;
   ent.vel.set(dir.x*16.5+(player.velX||0),dir.y*16.5,
     dir.z*16.5+(player.velZ||0));
-  ent.life=1.7;ent.radius=5.4;ent.dmg=150;
+  ent.life=1.7;ent.radius=5.4;
+  ent.dmg=150*modMultiplier("weaponDamage");
   friendlyProjectiles.push(ent);
   updateHUD();
 }
@@ -566,7 +578,8 @@ function tryShoot(fromBuffer){
   var spreadNow=w.spread*(1-adsAmount*0.72)*(player.onGround?1:1.7);
   /* arma rara (v1.2.9): dano turbinado só nela; a fonte continua
      sendo w.kind, então precisão/abates creditam a arma base */
-  var dmgNow=w.damage*rareDamageMulFor(rareWeapon,now,w.kind);
+  var dmgNow=w.damage*rareDamageMulFor(rareWeapon,now,w.kind)*
+    modMultiplier("weaponDamage");
   var rareNow=dmgNow!==w.damage;
   if(w.explosive){
     var dirE=shotDirV.set(rand(-spreadNow,spreadNow),rand(-spreadNow,spreadNow),-1)

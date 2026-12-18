@@ -17,8 +17,8 @@
    instalação pra não mascarar pacote incompleto; item
    opcional faltando é registrado e o resto instala. */
 "use strict";
-var CACHE = "bug-hunter-v1.4.6";
-var VERSION = "v1.4.6";
+var CACHE = "bug-hunter-v1.5.2";
+var VERSION = "v1.5.2";
 var CACHE_PREFIX = "bug-hunter-";
 var PRECACHE = [
   "./index.html",

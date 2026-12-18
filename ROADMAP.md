@@ -2,7 +2,7 @@
 
 Visão rápida: lista única juntando as ideias de gameplay, visual e código, sem duplicar o que já está no checklist de otimização.
 Ordem rigorosa do mais fácil ao mais difícil; 1 a 2 itens por entrega, sem quebrar PC/Mobile, Pointer Lock, 6 armas, ondas, elevador e loja.
-Base atual: v1.4.6 (fase visual fechada, pacotes 1–4; restam aparelho real, meta de draws e item 54). Fases 0–4 (itens 0–27) e Fase 5 (itens 28–53) fechadas; resta só o item 54, fora da caixa, só com pedido explícito do Henrique. Item 47 entregue com meta de <250 draws não fechada no pior caso (451–511); resto documentado no ATUALIZACOES.txt.
+Base atual: v1.5.2 (fase visual fechada; meta de draws FECHADA na v1.4.9 — onda cheia 199,7; item 54 fechado nas três fatias: apresentação + mod JSON, procedural + workers, coop local). Fases 0–4 (itens 0–27), Fase 5 (itens 28–53) e item 54 fechados — **lista inteira aplicada**; resta só teste em aparelho real. Resto documentado no ATUALIZACOES.txt.
 Numeração das fases (limpeza na v1.3.4): as Fases 0–4 são as faixas de dificuldade da lista original (itens 0–27). A lista consolidada aprovada em 2026-12-16 nasceu chamada de "Fase 2", duplicando o nome da faixa média (itens 7–14); ela foi renomeada pra **Fase 5**, que é a sequência real depois da Fase 4. Nenhum item mudou de número, ordem ou marcação — só o nome da seção.
 
 ## Fase 0 — Organizar a casa (antes de tudo)
@@ -86,4 +86,9 @@ Base: v1.2.0. Regra mantida: do mais fácil ao mais difícil, 1–2 itens por en
 - [x] **51. Módulos no desenvolvimento** *(v1.3.2)* — fontes separadas e build que gera o arquivo único; const/let gradual.
 - [x] **52. Peso e PWA** *(v1.3.3)* — Three.js enxuto e instalação offline sem quebrar o arquivo único.
 - [x] **53. IA em equipe e LOD/oclusão** *(v1.3.3)* — flanquear, proteger chefão, detalhe por distância.
-- [ ] **54. Extras fora da caixa** — procedural, workers, modding JSON, coop local e modo apresentação, só com pedido explícito do Henrique. Continua pendente na v1.3.4; não entra sem esse pedido.
+- [x] **Meta de draws, fatia 1** *(v1.4.7)* — instancing vivo/keep dos inimigos, batch estático enxuto, tetos apertados; <250 segue aberto (334,5 medidos, dominante inimigos/FX).
+- [x] **Meta de draws, fatia 2** *(v1.4.8)* — vidros/barris instanciados por mapa (cena da onda cheia 126→66) e bloom 5→3 mips (pós 15→11); onda cheia 335,5→269,5, <250 segue aberto (dominante inimigos/FX 158).
+- [x] **Meta de draws, fatia 3** *(v1.4.9)* — emissivo por vértice, batch de escopo do inimigo por papel e fusão de papel de skin da arma; onda cheia 269,5→199,7 (inim/fx 158→98, arma 20→13), **meta <250 fechada**.
+- [x] **54. Extras fora da caixa, fatia 1** *(v1.5.0)* — modo apresentação limpo (F8/configurações, letterbox, HUD/toque ocultos só jogando) e modding JSON declarativo de sessão (5 multiplicadores validados/clampados; partida sem recorde/ranking/história/conquistas/replay/BH2). Pedido explícito registrado: aplicar a lista na ordem que Muse achasse melhor + continuar de onde parou.
+- [x] **54. Extras fora da caixa, fatia 2** *(v1.5.1)* — procedural semeado (barris/vidros pela seed da partida; BH2 e desafio do dia reproduzem o mesmo layout; zero draw novo) + workers com fallback (Blob single-file pré-computando plano/layout com as mesmas funções puras; fallback síncrono idêntico).
+- [x] **54. Extras fora da caixa, fatia 3** *(v1.5.2)* — coop local de tela compartilhada (P2 avatar no mundo: setas + ./Enter ou segundo controle; vida/queda/retorno próprios; parte dos inimigos mira o P2; +35% de vida nos inimigos; isolado de recorde/ranking/história/conquistas/replay/BH2; tela dividida recusada pra não dobrar os passes de render). **Lista fechada.**

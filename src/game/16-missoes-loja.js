@@ -286,6 +286,9 @@ function desiredMapForWave(n){
 }
 function switchMap(m,announce){
   currentMap=m;
+  /* layout procedural do mapa de destino (v1.5.1): só
+     reposiciona barris/vidros, hp/estado não mudam */
+  applyCurrentLayout(m);
   applyMapVisibility();
   invalidateShootTargets(m); /* item 9: visibilidade mudou */
   moon.position.set(mapCenterX(m)+26,42,14);
@@ -294,6 +297,9 @@ function switchMap(m,announce){
   player.pos.set(cx,0,m===0?13.8:20);
   player.velX=0;player.velZ=0;player.velY=0;
   player.yaw=0;player.pitch=0;player.onGround=true;
+  /* coop local (v1.5.2): elevador leva os dois — P2 renasce
+     ao lado do P1 no mapa novo, vida e queda preservadas */
+  if(runCoopActive())placeCoopP2BesideP1();
   /* troca de mapa corta o dash em curso (cooldown continua valendo)
      e rearma o pulo duplo no chão novo */
   dashUntil=0;dashWasActive=false;airJumpAvailable=true;
@@ -537,9 +543,12 @@ function renderSkins(){
     var equipped=settings.skinEquipped===id;
     var btn=document.createElement("button");
     btn.className="shopItem"+(equipped?" equipped":"");
-    btn.disabled=equipped||(!owned&&score<def.price);
+    btn.disabled=equipped||runIsolated()||
+      (!owned&&score<def.price);
     var state=equipped?"EQUIPADA ✓":(owned?"EQUIPAR":
-      fmt(def.price)+" pontos");
+      (runModActive()?"sem compra com mod":
+        (runCoopActive()?"sem compra em coop":
+          fmt(def.price)+" pontos")));
     btn.innerHTML='<span class="siLvl">'+(owned?"sua":"permanente")+
       '</span><div class="siName">'+def.name+'</div>'+
       '<div class="siDesc">'+def.desc+'</div>'+
@@ -551,6 +560,14 @@ function renderSkins(){
 }
 function buySkin(id){
   if(mode!=="shop"||storyOverlayVisible())return false;
+  if(runIsolated()){
+    feed(runCoopActive()
+      ?"👥 Skin permanente <b>não compra</b> em coop — "+
+        "desligue o coop e jogue valendo"
+      :"🧩 Skin permanente <b>não compra</b> em partida "+
+        "com mod — remova o mod e jogue valendo");
+    AudioSys.shopDeny();return false;
+  }
   var def=CONFIG.skins.defs[id];
   if(!def)return false;
   if(settings.skinEquipped===id)return false; /* já equipada */
@@ -583,7 +600,12 @@ function buyShopItem(id){
   score-=cost;
   shopLevels[id]=(shopLevels[id]||0)+1;
   if(id==="dmg")upgrades.dmgMul*=1.12;
-  else if(id==="hp"){player.maxHp+=20;player.hp=Math.min(player.maxHp,player.hp+50);}
+  else if(id==="hp"){player.maxHp+=20;player.hp=Math.min(player.maxHp,player.hp+50);
+    /* coop (v1.5.2): o item de vida é da equipe */
+    if(runCoopActive()){coopP2.maxHp+=20;
+      coopP2.hp=Math.min(coopP2.maxHp,coopP2.hp+50);
+      if(coopP2.downed){coopP2.downed=false;coopP2.downT=0;
+        feed("👥 <b>P2 revivido</b> pelo item de vida da loja");}}}
   else if(id==="speed")upgrades.speedMul*=1.08;
   else if(id==="ammo")weapons.forEach(function(w){
     w.reserve+=w.ammoPickup*2;w.ammo=w.mag;});
@@ -617,14 +639,21 @@ function openShop(){
        desbloqueia/salva; falhado repete depois da loja */
     if(!storyInterlude){
       var met=storyObjectiveMet(runStoryChapter,mission,true);
-      if(runChallenge){
-        /* capítulo de desafio (v1.3.2): repete o capítulo depois
-           da loja e NÃO avança o progresso salvo da história */
+      if(runChallenge||runIsolated()){
+        /* capítulo de desafio (v1.3.2), com mod (v1.5.0) ou
+           em coop (v1.5.2): repete o capítulo depois da loja
+           e NÃO avança o progresso salvo da história */
         storyInterlude={chapter:runStoryChapter,met:met,
           nextChapter:runStoryChapter,completedNow:false,
           unlockedNow:false,challenge:true};
-        feed("🎯 Capítulo de desafio limpo — progresso da "+
-          "história <b>não</b> foi alterado");
+        feed(runModActive()
+          ?"🧩 Capítulo com mod limpo — progresso da "+
+            "história <b>não</b> foi alterado"
+          :(runCoopActive()
+            ?"👥 Capítulo em coop limpo — progresso da "+
+              "história <b>não</b> foi alterado"
+            :"🎯 Capítulo de desafio limpo — progresso da "+
+              "história <b>não</b> foi alterado"));
       }else{
         var advanced=storyProgressAfterChapter(settings.story,
           runStoryChapter,score,runDifficulty,met);

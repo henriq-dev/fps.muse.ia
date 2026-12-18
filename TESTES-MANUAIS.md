@@ -21,8 +21,8 @@ auditoria); vale pra qualquer versão — anote a versão testada.
    - `index.html?test=perf` — três perfis fixos (menu, onda cheia,
      chefão) em Alta 1280×720. Anote draws/frame time/FPS de cada
      perfil e se `softwareGL` veio ligado (se veio, o FPS não prova
-     o aparelho). Meta conhecida **ainda não fechada**: onda cheia
-     toda à vista < 250 draws (pior caso já medido: 451–511).
+     o aparelho). Meta de draws **fechada na v1.4.9**: onda cheia
+     toda à vista 199,7 (< 250) no protocolo de referência.
    - `index.html?test=pwa` — só hospedado: registro do service
      worker, itens do cache `bug-hunter-<versão>`, troca de versão
      e abertura pelo cache. Fora de https/localhost os passos saem
@@ -114,6 +114,21 @@ resultado chutado.
 - [ ] Publicar versão nova na mesma URL atualiza o cache e a
       versão do menu troca após recarregar online.
 
+### Coop local (v1.5.2, item 54 fatia 3)
+- [ ] Ligar o coop na caixa 👥 do menu e entrar: P2 aparece ao
+      lado do P1, placa do P2 no HUD, setas movem o P2 sem mover
+      o P1, `.` atira com trava de alvo, `/` dash, `Enter` pula.
+- [ ] Segundo controle conectado: analógicos/RT/B/A comandam o
+      P2 e o primeiro controle continua do P1; com um controle
+      só, ele não é roubado do P1.
+- [ ] Parte dos inimigos persegue o P2; orbe, corpo a corpo,
+      explosivo e pisada de chefão machucam os dois.
+- [ ] P2 cai e volta ao lado do P1 (perto revive mais rápido);
+      pamonha do P2 cura o P2; item de vida da loja revive.
+- [ ] Elevador/loja/pausa com os dois; P1 morre = game over;
+      recorde/ranking/história intactos depois da partida coop.
+- [ ] FPS com os dois em onda cheia (avatar = +11 malhas).
+
 ### Performance percebida
 - [ ] Qualidade Automática segura o FPS sem serrilhar demais;
       Baixa/Média/Alta trocam sem quebrar sombra nem HUD.
@@ -127,7 +142,7 @@ resultado chutado.
 - **✓ Aprovada:** `?test=boot` verde, partida jogável até o chefão
   (ou onda 5) sem travar, controles da classe respondendo e save
   persistindo. Meta de draws do `?test=perf` é registrada, não
-  bloqueia (segue não fechada — ver acima).
+  bloqueia (fechada na v1.4.9 — ver acima).
 - **✗ Reprovada:** qualquer trava, perda de save, controle morto
   ou cenário automático vermelho. Descreva o passo exato em
   observações e, se der, foto/vídeo da tela.

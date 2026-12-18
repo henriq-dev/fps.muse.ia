@@ -148,8 +148,17 @@ window.addEventListener("keydown",function(ev){
   }
   /* digitando o nome do ranking (v1.2.7): tecla é texto, não
      comando do jogo (Enter não inicia partida, R não recarrega) */
-  if(tgt&&tgt.tagName==="INPUT"&&tgt.type==="text"){
+  if(tgt&&(tgt.tagName==="TEXTAREA"||tgt.tagName==="SELECT"||
+     tgt.isContentEditable||
+     (tgt.tagName==="INPUT"&&tgt.type==="text"))){
     if(k==="escape")tgt.blur();
+    return;
+  }
+  /* apresentação (item 54, v1.5.0): F8 alterna a camada
+     limpa em qualquer estado, sem virar comando de jogo */
+  if(k===CONFIG.item54.presentation.key){
+    ev.preventDefault();
+    if(!ev.repeat)togglePresentationMode();
     return;
   }
   /* overlays de robustez (v1.2.4): Enter/Espaço no botão focado
@@ -160,6 +169,14 @@ window.addEventListener("keydown",function(ev){
     return;
   }
   if(k===" "||k===settings.keyBindings.jump)ev.preventDefault();
+  /* coop local (v1.5.2): setas são do P2 — sem rolar a
+     página nem ativar botão focado com Enter jogando */
+  if(typeof runCoopActive==="function"&&runCoopActive()&&
+     mode==="playing"&&
+     (k.indexOf("arrow")===0||k==="enter"||
+      k===CONFIG.item54.coop.keys.fire||
+      k===CONFIG.item54.coop.keys.dash))
+    ev.preventDefault();
   keys[k]=true; /* estado segurado do movimento (seção 18) */
   if(ev.repeat)return;
   runCommand(keyCommand(k,mode,{

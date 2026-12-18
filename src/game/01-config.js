@@ -7,7 +7,7 @@
    (WEAPON_DEFS na 12, ENEMY_TYPES na 10, SHOP_ITEMS na 16), onde são
    lidas junto do resto da definição. */
 const CONFIG={
-  version:"v1.4.6",
+  version:"v1.5.2",
   /* backup do progresso (v1.2.5, item 37): o arquivo exportado
      tem formato/versão próprios, separados da versão do save —
      importar valida os dois antes de tocar no progresso atual.
@@ -40,7 +40,13 @@ const CONFIG={
        iluminada fica abaixo e não lava (lição da v1.0.4).
        Desligável nas configurações (settings.bloom) e o modo
        auto desliga o pós antes de baixar a resolução. */
-    bloom:{strength:0.42,radius:0.34,threshold:1.0},
+    /* mips (v1.4.8, meta de draws fatia 2): o UnrealBloomPass
+       nasce com 5 níveis de blur (2 draws cada: H+V); os dois
+       mais largos são cortados na criação do composer
+       (trimBloomMips reaponta as texturas do composite pro
+       nível 3) — pós cai de 15 pra 11 draws e o halo fica um
+       pouco mais fechado, sem tocar força/limiar seletivo. */
+    bloom:{strength:0.42,radius:0.34,threshold:1.0,mips:3},
     pixelRatioCap:{low:1,med:1.25,high:1.5},
     /* Item 11 do checklist (v1.1.5): sombra só de peça com presença
        (segunda maior dimensão e volume mínimos; cilindro precisa de
@@ -1019,16 +1025,27 @@ const CONFIG={
          {type:"bug",dx:-12,z:3}],
        effects:{orbs:0,particles:0,tracers:0,friendly:0},
        targetDrawCalls:220,targetFrameMs:16.7,
-       /* orçamento por subsistema (v1.4.6): teto de REGRESSÃO
-          por parcela (cena/sombra/pós/arma/inimigos+efeitos),
-          calibrado dos totais medidos na auditoria da v1.4.1
-          (menu 274,5) com folga pros pacotes visuais; estourar
-          qualquer parcela falha o cenário e nomeia o dominante.
-          A meta global targetDrawCalls continua separada e
-          não maquiada. Apertar os tetos depois da primeira
-          medição em navegador/aparelho real. */
-       drawBudget:{scene:200,shadow:70,post:18,viewmodel:12,
-         enemiesFx:90}},
+       /* orçamento por subsistema: teto de REGRESSÃO por
+          parcela (cena/sombra/pós/arma/inimigos+efeitos).
+          v1.4.7 apertou os tetos pros números medidos no
+          mesmo protocolo ?test=perf (WebGL por software,
+          amostras parciais por timeout): menu 322,1→249,5,
+          onda cheia 379→334,5, chefão 334,1→308,8. v1.4.8
+          (fatia 2: vidros/barris instanciados + bloom 3 mips)
+          mediu no mesmo protocolo, 30/30 amostras: menu
+          249,5→219, onda cheia 335,5→269,5 (cena 126→66,
+          pós 15→11), chefão 304,9→279,4 — e apertou cena/
+          sombra/pós de novo. v1.4.9 (fatia 3: emissivo por
+          vértice + batch de escopo do inimigo + papel de
+          skin da arma) mediu no mesmo protocolo, 30/30
+          amostras, 5/5 passos: menu 219→168, onda cheia
+          269,5→199,7 (inim/fx 158→98, arma 20→13) e chefão
+          279,4→206,7 — meta de <250 na onda cheia FECHADA,
+          dominante segue inimigos/FX (98). Estourar qualquer
+          parcela falha o cenário e nomeia o dominante; a
+          meta global targetDrawCalls continua separada. */
+       drawBudget:{scene:95,shadow:16,post:14,viewmodel:16,
+         enemiesFx:60}},
       {id:"onda-cheia-rua-neon",
        label:"Onda cheia no mapa mais pesado (Rua Neon)",
        map:1,wave:12,quality:"high",
@@ -1044,11 +1061,12 @@ const CONFIG={
          {type:"bug",dx:0,z:13}],
        effects:{orbs:0,particles:0,tracers:0,friendly:0},
        targetDrawCalls:249,targetFrameMs:16.7,
-       /* tetos de regressão por parcela (v1.4.6), do total
-          medido na auditoria (onda cheia 343,5) com folga;
-          a meta <250 segue aberta e declarada à parte */
-       drawBudget:{scene:190,shadow:90,post:18,viewmodel:70,
-         enemiesFx:190}},
+       /* tetos apertados na v1.4.9 (medido: cena 67,
+          sombra 10,7, pós 11, arma 13, inim/fx 98,
+          total 199,7); meta <250 FECHADA nesta fatia,
+          dominante inimigos/FX */
+       drawBudget:{scene:75,shadow:16,post:14,viewmodel:16,
+         enemiesFx:110}},
       {id:"chefao-efeitos-projeteis",
        label:"Chefão com efeitos e projéteis",
        map:0,wave:10,quality:"high",
@@ -1063,12 +1081,11 @@ const CONFIG={
        effects:{orbs:18,particles:240,tracers:12,
          friendly:2},
        targetDrawCalls:320,targetFrameMs:16.7,
-       /* tetos de regressão por parcela (v1.4.6); o perfil do
-          chefão nunca completou medição antes da correção do
-          spawn (v1.4.2), então a folga é maior até a primeira
-          medição real apertar os números */
-       drawBudget:{scene:200,shadow:90,post:18,viewmodel:70,
-         enemiesFx:220}}
+       /* tetos apertados na v1.4.9 (medido: cena 86,
+          sombra 14, pós 11, arma 13, inim/fx 83;
+          total 206,7 dentro da meta própria de 320) */
+       drawBudget:{scene:95,shadow:20,post:14,viewmodel:16,
+         enemiesFx:95}}
       ]}
   },
   /* Item 23 do roadmap (v1.1.7): clima e hora dinâmicos.
@@ -1087,6 +1104,67 @@ const CONFIG={
        com o clima e a exposição é a do mapa: a recalibração da
        v1.0.4 fica intacta. base* abaixo é só o fallback histórico
        do datacenter. */
+  /* Item 54, fatia 1 (v1.5.0): extras fora da caixa de menor
+     risco. Apresentação é só camada DOM (HUD/toque somem,
+     letterbox entra; cena, controles e draws não mudam).
+     Modding JSON é declarativo e de sessão: cinco
+     multiplicadores validados/clampados, sem código, sem
+     save e sem recorde/ranking/história/conquista/replay.
+     Fatia 2 (v1.5.1): procedural semeado + workers com
+     fallback. O layout da arena (barris/vidros instanciados
+     que já existem — zero draw novo) sai da MESMA seed da
+     partida: código BH2 reproduz o mesmo layout e o desafio
+     do dia usa a data, igual pra todo mundo naquele dia.
+     Tutorial e menu ficam no layout original. Candidato que
+     encosta em colisor estático, portal, objetivo, elevador
+     ou pad de pickup é recusado e o item fica onde nasceu.
+     O worker (Blob, single-file) só PRÉ-computa plano de
+     onda e layout com as mesmas funções puras serializadas;
+     sem worker, com erro ou timeout, o cálculo síncrono
+     idêntico assume na hora — gameplay nunca espera rede
+     nem thread. Fatia 3 (v1.5.2): coop local de tela
+     compartilhada — o segundo técnico entra no mundo como
+     avatar visível (setas + . atira + / dash + Enter pula,
+     ou o SEGUNDO controle conectado: analógico esquerdo
+     move, direito mira, RT atira, B dash, A pula), com
+     vida própria, queda e retorno ao lado do P1. Tela
+     dividida foi recusada de propósito: dobraria os passes
+     de render (~200 draws viram ~400) e quebraria a meta
+     fechada na v1.4.9; na tela compartilhada o custo é o
+     avatar (11 malhas, só no coop — no solo o grupo fica
+     invisível e custa zero). Coop é opt-in de sessão,
+     congela no startGame, código BH2 e tutorial ignoram,
+     e a partida fica isolada de recorde/ranking/dia/
+     história/conquistas/lifetime/comparação/replay/BH2 e
+     skin permanente, igual ao mod. Balanceamento declarado:
+     inimigo nasce com +35% de vida, ~45% deles miram o P2
+     (o resto continua no P1) e a pressão adaptativa desliga. */
+  item54:{
+    presentation:{key:"f8",letterboxVh:7},
+    coop:{maxHp:100,walkSpeed:6.4,sprintSpeed:8.6,
+      dashSpeed:16,dashSeconds:0.22,dashCooldown:2.2,
+      jumpVelocity:8.2,gravity:22,radius:0.5,
+      fireDamage:15,fireInterval:0.16,fireRange:30,
+      enemyHpMul:1.35,targetShare:0.45,
+      downSeconds:8,respawnHpFrac:0.6,reviveRadius:3.2,
+      reviveSpeedMul:3,invulnSeconds:2,
+      regenDelay:6,regenPerSecond:2.5,
+      keys:{fire:".",dash:"/",jump:"enter"}},
+    procedural:{barrelOffset:[1.2,3.4],glassOffset:[0.8,2.2],
+      attempts:8,bounds:26.5,portalClear:3.2,
+      objectiveClear:3.4,elevatorClear:3.0,padClear:2.2,
+      obstaclePad:0.25,placedPad:0.3},
+    worker:{timeoutMs:1500,prefetchWaves:2},
+    modding:{format:"bug-hunter-mod",version:1,
+      maxBytes:32768,nameMax:40,
+      limits:{weaponDamage:[0.25,3],enemyHp:[0.25,4],
+        enemySpeed:[0.5,1.75],enemyDamage:[0,3],
+        score:[0,3]},
+      template:{format:"bug-hunter-mod",version:1,
+        name:"Arena pesada",
+        multipliers:{weaponDamage:1.25,enemyHp:1.5,
+          enemySpeed:0.9,enemyDamage:1.1,score:1.5}}}
+  },
   weather:{
     baseHemi:0.62,baseMoon:1.65,baseFogDensity:0.0105,
     rain:{startIntensity:0.65,minIntensity:0.35,maxIntensity:1,

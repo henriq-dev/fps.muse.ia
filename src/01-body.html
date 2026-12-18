@@ -32,6 +32,11 @@
       <div id="turboTag">⚡ CAFÉ 16GB ATIVO</div>
     </div>
   </div>
+  <div id="hudCoop" class="plate" style="display:none">
+    <div class="coopHead"><span class="coopLbl">👥 P2 · TÉCNICO 2</span><span id="coopHpNum" class="mono">100</span></div>
+    <div id="coopHpBarWrap"><div id="coopHpBar"></div></div>
+    <div id="coopState">setas movem · . atira · / dash</div>
+  </div>
   <div id="hudWave" class="plate">
     <div id="waveNum">ONDA <b>1</b></div>
     <div id="enemiesLeft">INIMIGOS: 0</div>
@@ -113,6 +118,10 @@
 <div id="dmgVin"></div><div id="healVin"></div><div id="lowHp"></div>
 <div id="slowVin"></div><div id="fxVin"></div><div id="scopeOv"></div>
 <div id="dmgDir"><i></i></div>
+<div id="presentationTop" aria-hidden="true"></div>
+<div id="presentationBottom" aria-hidden="true"></div>
+<button id="presentationExit" type="button"
+  aria-label="Sair do modo apresentação">◉ APRESENTAÇÃO · SAIR (F8)</button>
 
 <div id="touchUI">
   <div id="joyBase"><div id="joyKnob"></div></div>
@@ -235,6 +244,10 @@
         <div class="setItem">
           <label>Tela cheia</label>
           <button class="toggleBtn" data-action="fullscreen">⛶ Tela cheia</button>
+        </div>
+        <div class="setItem">
+          <label>Apresentação limpa (foto/vídeo · F8)</label>
+          <button class="toggleBtn" data-action="presentation">◉ Apresentação: desligada</button>
         </div>
         <div class="setItem">
           <label>Mira assistida (celular)</label>
@@ -362,7 +375,7 @@
     </details>
     <details class="controlsHelp challengeBox" id="challengeBox">
       <summary>🎯 DESAFIO ASSÍNCRONO + REPLAY FANTASMA</summary>
-      <div class="backupNote">Sem servidor: o código carrega modo, dificuldade, seed (ou a data/regra do desafio do dia), capítulo e a <b>meta a bater</b>. Quem colar joga com a <b>mesma fila de ondas</b> (evento, composição e ordem) — portal de nascimento, drops, clima e IA continuam fora da seed, como no desafio do dia. Recordes não são tocados: código de outra data não grava recorde do dia e capítulo de desafio não avança teu progresso da história.</div>
+      <div class="backupNote">Sem servidor: o código carrega modo, dificuldade, seed (ou a data/regra do desafio do dia), capítulo e a <b>meta a bater</b>. Quem colar joga com a <b>mesma fila de ondas</b> (evento, composição e ordem) e o <b>mesmo layout procedural</b> da arena — portal de nascimento, drops, clima e IA continuam fora da seed, como no desafio do dia. Recordes não são tocados: código de outra data não grava recorde do dia e capítulo de desafio não avança teu progresso da história.</div>
       <div class="challengePending" id="challengePending" hidden></div>
       <label class="backupNote" for="challengeCodeInput" style="display:block;margin-top:10px">Cola aqui o código que te mandaram:</label>
       <textarea class="challengeCode" id="challengeCodeInput" rows="3" spellcheck="false" autocomplete="off" placeholder="BH2.…"></textarea>
@@ -381,6 +394,35 @@
       </div>
       <div class="backupNote" id="challengeLastNote"></div>
       <div class="backupNote">O replay fantasma refaz <b>caminho, mira, vida, arma e eventos principais</b> da última partida no mapa de verdade. Não é vídeo nem ressimulação: os inimigos não voltam, porque portal, drops, clima e IA nunca fizeram parte da seed.</div>
+    </details>
+    <details class="controlsHelp challengeBox" id="modBox">
+      <summary id="modSummary">🧩 MOD JSON DA SESSÃO · NENHUM ATIVO</summary>
+      <div class="backupNote">Mod declarativo, sem código e sem servidor: só <b>cinco multiplicadores</b> validados (dano das armas, vida/velocidade/dano dos inimigos e pontos), com limites por campo. Vale só nesta sessão/aba, congela no início da partida e <b>não grava</b> recorde, ranking, desafio do dia, história, conquistas, lifetime nem código BH2. Skin permanente também não compra com mod. Código BH2 aceito ignora o mod.</div>
+      <div class="challengePending" id="modActiveLine" hidden></div>
+      <label class="backupNote" for="modJsonInput" style="display:block;margin-top:10px">Cola o JSON do mod:</label>
+      <textarea class="challengeCode" id="modJsonInput" rows="9" spellcheck="false" autocomplete="off" placeholder='{"format":"bug-hunter-mod","version":1,"name":"Arena pesada","multipliers":{"enemyHp":1.5}}'></textarea>
+      <div class="challengeBtns">
+        <button class="toggleBtn" id="modTemplateBtn">▣ Preencher modelo</button>
+        <button class="toggleBtn on" id="modApplyBtn">🧩 Aplicar nesta sessão</button>
+        <button class="toggleBtn" id="modRemoveBtn" disabled>✕ Remover mod</button>
+      </div>
+      <div class="backupStatus" id="modStatus" role="status" aria-live="polite"></div>
+      <div class="backupNote">Faixas: dano das armas 0,25–3x · vida dos inimigos 0,25–4x · velocidade 0,5–1,75x · dano dos inimigos 0–3x · pontos 0–3x. Campo fora da faixa é limitado e avisado; formato/versão errados ou número inválido recusam o mod inteiro.</div>
+    </details>
+    <details class="controlsHelp challengeBox" id="coopBox">
+      <summary id="coopSummary">👥 COOP LOCAL · DESLIGADO</summary>
+      <div class="backupNote">Segundo técnico <b>no mesmo aparelho e na mesma tela</b>: o P2 entra na arena como avatar visível ao lado do P1 (a câmera continua sendo a do P1 — tela dividida dobraria o custo de render). <b>P2 no teclado:</b> setas movem, <kbd>.</kbd> atira, <kbd>/</kbd> dash, <kbd>Enter</kbd> pula. <b>P2 no controle:</b> o <b>segundo</b> controle conectado — analógico esquerdo move, direito mira, <b>RT</b> atira, <b>B</b> dash, <b>A</b> pula (com um controle só, ele continua do P1 e o P2 usa as setas). O tiro do P2 trava no inimigo mais próximo no alcance; se o P2 cair, volta ao lado do P1 em alguns segundos — chegar perto revive mais rápido. Se o <b>P1</b> cair, a partida acaba.</div>
+      <div class="backupNote">Balanceamento declarado: inimigos nascem com <b>+35% de vida</b>, parte deles persegue o P2 e a pressão adaptativa desliga. Coop vale só nesta sessão/aba, congela no início da partida e <b>não grava</b> recorde, ranking, desafio do dia, história, conquistas, lifetime nem código BH2. Skin permanente também não compra em coop. Código BH2 aceito e tutorial jogam sem coop.</div>
+      <div class="challengeBtns">
+        <button class="toggleBtn" id="coopToggleBtn" aria-pressed="false">👥 Ligar coop nesta sessão</button>
+      </div>
+      <div class="backupStatus" id="coopStatus" role="status" aria-live="polite"></div>
+    </details>
+    <details class="controlsHelp challengeBox" id="proceduralBox">
+      <summary>🧬 ARENA PROCEDURAL + WORKER</summary>
+      <div class="backupNote">Cada partida reposiciona <b>barris e vidros</b> dos 4 mapas a partir da <b>seed da partida</b>: mesma seed, mesmo layout. Código BH2 reproduz o layout junto com a fila de ondas, e no desafio do dia o layout sai da data — igual pra todo mundo naquele dia. Vidro de fachada da Rua Neon fica no prédio, e nenhum item nasce encostado em portal, objetivo, elevador ou cobertura. Menu e tutorial ficam no layout original.</div>
+      <div class="backupNote">Um <b>worker</b> (thread separada, dentro do arquivo único) pré-computa o plano das próximas ondas e os layouts fora do loop do jogo. Sem suporte, com erro ou demora, o cálculo síncrono idêntico assume na hora — o jogo nunca espera a thread.</div>
+      <div class="backupStatus" id="proceduralStatus" role="status" aria-live="polite"></div>
     </details>
   </div>
 </div>
@@ -433,6 +475,10 @@
         <div class="setItem">
           <label>Tela cheia</label>
           <button class="toggleBtn" data-action="fullscreen">⛶ Tela cheia</button>
+        </div>
+        <div class="setItem">
+          <label>Apresentação limpa (foto/vídeo · F8)</label>
+          <button class="toggleBtn" data-action="presentation">◉ Apresentação: desligada</button>
         </div>
         <div class="setItem">
           <label>Mira assistida (celular)</label>

@@ -53,14 +53,16 @@ if(bhTestMode){
           personalizáveis puros v1.3.0; áudio espacial/trilha e
           história puros v1.3.1; desafio assíncrono/replay
           puros v1.3.2; equipe/LOD/oclusão/PWA
-          puros v1.3.3)
+          puros v1.3.3; apresentação/mod JSON puros v1.5.0;
+          procedural/worker puros v1.5.1)
      04 · Áudio (tudo sintetizado; espacial e trilha dinâmica v1.3.1)
      05 · Renderer e cena
           05.1 Texturas procedurais · 05.2 Materiais
           05.3 Geometria compartilhada e colisores · 05.4 Luzes (pool fixo)
           05.5 Mapa 1 — datacenter (arena, props, atmosfera)
      06 · Mapa 2 — rua neon · Mapa 3 — telhado · Mapa 4 —
-          laboratório de backup (v1.3.1) + interativos
+          laboratório de backup (v1.3.1) + interativos +
+          layout procedural semeado (v1.5.1)
           06.2 Batching e instancing da cena estática (v1.2.0)
           06.3 Batching/instancing dinâmico (v1.3.0)
           06.1 Grade espacial de colisão, cache de alvos e AABB
@@ -81,7 +83,8 @@ if(bhTestMode){
      16 · Missões, chefão (fases v1.2.9), mapas, loja e história
      17 · Ondas (vírus; sobrevivência; desafio do dia com seed v1.2.5;
           curva suave e eventos de onda v1.2.8; plano semeado
-          em todos os modos v1.3.2)
+          em todos os modos v1.3.2; worker de pré-cálculo
+          com fallback síncrono v1.5.1)
      18 · Jogador e câmera (movimento, ADS, viewmodel)
      19 · Radar
      20 · Qualidade (preset gráfico e resolução dinâmica do auto)
@@ -93,7 +96,9 @@ if(bhTestMode){
           backup v1.2.5, perfil/conquistas/ranking com nome v1.2.7,
           teclas/layout/sens por arma v1.3.0; volumes e
           capítulos da história v1.3.1; desafio/replay
-          fantasma v1.3.2; instalar PWA v1.3.3)
+          fantasma v1.3.2; instalar PWA v1.3.3;
+          apresentação/mod JSON v1.5.0;
+          procedural/worker v1.5.1)
      26 · Loop principal (passo fixo de física 60 Hz; robustez v1.2.4;
           draw calls por passe no diagnóstico v1.2.6)
      27 · Início (boot, gancho de teste, autoteste ?smoke v1.2.6

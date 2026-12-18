@@ -25,6 +25,41 @@
      câmera lenta somem junto. Quem liga/desliga é transitionTo. */
   body.overlayOpen #hud{opacity:.14}
   body.overlayOpen #scopeOv,body.overlayOpen #slowVin{opacity:0!important}
+  /* modo apresentação (item 54, v1.5.0): camada DOM limpa
+     pra foto/vídeo — HUD, toque, toast e números de dano
+     somem só jogando; menu/pausa/loja voltam ao normal sem
+     desligar a preferência da sessão. Cena e draws intactos. */
+  #presentationTop,#presentationBottom{position:fixed;left:0;right:0;
+    height:clamp(28px,7vh,72px);background:#000;z-index:18;
+    pointer-events:none;transition:transform .35s ease}
+  #presentationTop{top:0;transform:translateY(-101%)}
+  #presentationBottom{bottom:0;transform:translateY(101%)}
+  body.presentationMode:not(.overlayOpen) #presentationTop,
+  body.presentationMode:not(.overlayOpen) #presentationBottom{
+    transform:none}
+  body.presentationMode:not(.overlayOpen) #hud{opacity:0!important}
+  body.presentationMode:not(.overlayOpen) #touchUI{
+    visibility:hidden!important}
+  body.presentationMode:not(.overlayOpen) #achToast,
+  body.presentationMode:not(.overlayOpen) #dmgNums{opacity:0!important}
+  #presentationExit{position:fixed;left:50%;z-index:19;
+    bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    transform:translate(-50%,16px);opacity:0;pointer-events:none;
+    visibility:hidden;
+    appearance:none;cursor:pointer;border-radius:999px;
+    padding:8px 14px;font:800 12px inherit;letter-spacing:.08em;
+    color:#e0f2fe;background:rgba(2,6,18,.62);
+    border:1px solid rgba(125,211,252,.55);
+    backdrop-filter:blur(4px);transition:opacity .25s,transform .25s}
+  body.presentationMode:not(.overlayOpen) #presentationExit{
+    opacity:.82;pointer-events:auto;visibility:visible;
+    transform:translate(-50%,0)}
+  #presentationExit:focus-visible{opacity:1;outline:2px solid #22d3ee;
+    outline-offset:2px}
+  @media (prefers-reduced-motion:reduce){
+    #presentationTop,#presentationBottom,#presentationExit{
+      transition:none}
+  }
   .plate{background:linear-gradient(160deg,rgba(8,18,36,.78),rgba(5,10,24,.62));
     border:1px solid rgba(56,224,255,.35);border-radius:10px;
     box-shadow:0 0 18px rgba(34,211,238,.14),inset 0 0 22px rgba(34,211,238,.05);
@@ -59,6 +94,22 @@
   #turboTag{display:none;margin-top:6px;font-size:11px;font-weight:800;letter-spacing:.14em;color:#fbbf24}
   #turboTag.on{display:block;animation:turboPulse .5s infinite alternate}
   @keyframes turboPulse{from{opacity:.55}to{opacity:1;text-shadow:0 0 12px rgba(251,191,36,.9)}}
+  /* coop local (v1.5.2): placa do P2 sob a vida do P1, na
+     cor do avatar (violeta); diagnóstico desce quando ela
+     está visível pra não sobrepor. Solo: display none. */
+  #hudCoop{position:absolute;left:14px;top:calc(118px + env(safe-area-inset-top,0px));
+    min-width:252px;border-color:rgba(167,139,250,.5)}
+  .coopHead{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  .coopLbl{font-size:10px;letter-spacing:.2em;color:#c4b5fd;font-weight:800}
+  #coopHpNum{font-size:22px;font-weight:800;line-height:1;color:#ede9fe;
+    text-shadow:0 0 12px rgba(167,139,250,.65)}
+  #coopHpBarWrap{height:8px;margin-top:5px;background:rgba(255,255,255,.09);
+    border-radius:4px;overflow:hidden;border:1px solid rgba(255,255,255,.14)}
+  #coopHpBar{height:100%;width:100%;border-radius:4px;
+    background:linear-gradient(90deg,#6d28d9,#a78bfa,#ddd6fe);transition:width .18s ease-out}
+  #coopHpBar.low{background:linear-gradient(90deg,#b91c1c,#ef4444,#fca5a5)}
+  #coopState{font-size:10.5px;font-weight:700;color:#cbd5e1;margin-top:4px}
+  body.coopRun #diagOv{top:calc(196px + env(safe-area-inset-top,0px))}
 
   #hudWave{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);
     text-align:center;padding:6px 20px}
@@ -792,6 +843,10 @@
     #bossBarOuter{height:11px}
     #diagOv{left:10px;top:calc(242px + env(safe-area-inset-top,0px));
       font-size:8.5px;line-height:1.35;padding:5px 8px}
+    #hudCoop{left:10px;top:calc(72px + env(safe-area-inset-top,0px));
+      min-width:176px;padding:5px 10px}
+    #coopHpNum{font-size:17px}
+    #coopState{font-size:9px}
     body.touch #diagOv{left:10px;max-width:none}
     body.touch #hudAbility{left:10px;width:176px;padding:6px 9px 7px;
       bottom:calc(128px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
@@ -861,6 +916,11 @@
       width:60px;height:60px}
     #diagOv,body.touch #diagOv{left:10px;top:calc(142px + env(safe-area-inset-top,0px));
       font-size:8px;line-height:1.3;padding:5px 8px;white-space:pre;max-width:none}
+    #hudCoop{left:10px;top:calc(78px + env(safe-area-inset-top,0px));
+      min-width:190px;padding:5px 10px}
+    #coopHpNum{font-size:17px}
+    #coopState{font-size:9px}
+    body.coopRun #diagOv{top:calc(146px + env(safe-area-inset-top,0px))}
     #feed{right:10px;top:136px}
     .feedItem{font-size:11px;padding:2px 8px}
     #feed .feedItem:nth-child(n+4){display:none}

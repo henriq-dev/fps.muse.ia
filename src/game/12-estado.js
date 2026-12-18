@@ -55,7 +55,7 @@ function dailyMapForDifficulty(diffId){
 /* recorde do modo normal na dificuldade da partida; o campo antigo
    settings.best continua sendo o recorde do Normal */
 function recordNormalBest(){
-  if(tutorialRun||runMode!=="normal"||
+  if(tutorialRun||runIsolated()||runMode!=="normal"||
      score<=bestForDifficulty(runDifficulty))
     return false;
   settings.bestByDifficulty[runDifficulty]=score;
@@ -81,6 +81,61 @@ var runDaily=null,runDailyKey="",runDailyBestAtStart=0;
    disso vai pro save: recorde/ranking/desafio do dia seguem
    exatamente como eram. */
 var runSeed=0,pendingChallenge=null,runChallenge=null;
+/* Item 54, fatia 1 (v1.5.0): mod JSON só de sessão e
+   apresentação só visual. sessionMod é a escolha do menu;
+   runMod é a cópia congelada no startGame (trocar/remover
+   no menu nunca muda a partida em curso). Nada disso entra
+   no save. Partida com mod é laboratório: sem recorde,
+   ranking, desafio do dia, progresso de história,
+   conquistas, lifetime, comparação nem código BH2/replay.
+   Código BH2 aceito ignora o mod pra comparação continuar
+   justa; tutorial também joga sem mod. */
+var sessionMod=defaultModConfig(),runMod=null;
+var presentationMode=false;
+/* Item 54, fatia 2 (v1.5.1): procedural semeado + worker.
+   layoutAppliedSeeds guarda, por mapa, a seed do layout
+   atualmente aplicado nos barris/vidros (null = layout
+   original do menu/
+   tutorial); os caches guardam pré-cálculo do worker (ou
+   do fallback síncrono) por chave seed+mapa / seed+onda —
+   resultado idêntico nos dois caminhos, porque o worker
+   roda as mesmas funções puras serializadas. computeStats
+   alimenta o diagnóstico e a caixa do menu: jobs enviados,
+   respostas aproveitadas, fallbacks e se o worker foi
+   desligado nesta sessão (erro/timeout/sem suporte). Nada
+   disso entra no save. */
+var layoutAppliedSeeds=[null,null,null,null];
+var layoutCache={},wavePlanCache={};
+var computeStats={sent:0,done:0,fallback:0,disabled:false,
+  reason:"",lastMs:0};
+function runModActive(){return !!(runMod&&runMod.active);}
+function sessionModActive(){
+  return !!(sessionMod&&sessionMod.active);
+}
+function modMultiplier(key){
+  if(!runModActive())return 1;
+  var value=+runMod.multipliers[key];
+  return isFinite(value)?value:1;
+}
+function modEnemyDamageMultiplier(attackerType){
+  if(!runModActive()||!attackerType)return 1;
+  if(attackerType==="self"||attackerType==="grenade"||
+     attackerType==="launcher"||attackerType==="barrel")
+    return 1;
+  return modMultiplier("enemyDamage");
+}
+/* Item 54, fatia 3 (v1.5.2): coop local de tela
+   compartilhada. sessionCoop é a escolha do menu; runCoop
+   congela no startGame (código BH2 e tutorial ignoram).
+   Nada entra no save e a partida fica isolada igual ao mod:
+   runIsolated() é o guarda único de recorde/ranking/dia/
+   história/conquistas/lifetime/comparação/replay/skin —
+   mod e coop compartilham a mesma cerca, sem duplicar a
+   lista de exceções em cada dono. O estado do avatar do
+   P2 mora na seção 18 (coopP2). */
+var sessionCoop=false,runCoop=false;
+function runCoopActive(){return !!runCoop;}
+function runIsolated(){return runModActive()||runCoopActive();}
 var replayRec=null,lastReplay=null,ghostReplay=null;
 var lastDailyFeedAt=-9;
 function isDailyRule(id){
@@ -100,7 +155,7 @@ function dailyBestScore(key,diffId){
   return e?e.score:0;
 }
 function recordDailyScore(){
-  if(tutorialRun||runMode!=="daily"||!runDaily||score<=0)
+  if(tutorialRun||runIsolated()||runMode!=="daily"||!runDaily||score<=0)
     return false;
   /* desafio importado de outra data (v1.3.2): joga a regra e a
      fila daquele dia, mas o recorde do dia de hoje não é tocado */
@@ -266,7 +321,11 @@ var hitStopUntil=0;
 var pressureState={level:0,nextEvalAt:0,damageEvents:[],
   killEvents:[],announced:0,minLevel:0,maxLevel:0};
 function pressureActive(){
-  return pressureEnabledFor(runMode,!!runChallenge,tutorialRun);
+  /* mod declara os próprios multiplicadores e coop já tem
+     o balanceamento declarado dele (+35% de vida): pressão
+     adaptativa desligada pra não somar ajuste escondido */
+  return !runIsolated()&&
+    pressureEnabledFor(runMode,!!runChallenge,tutorialRun);
 }
 function currentPressureLevel(){
   if(!pressureActive())return 0;
@@ -400,6 +459,8 @@ function fmtTime(sec){
 var HUD_EL={
   hpNum:$("hpNum"),hpMax:$("hpMax"),hpBar:$("hpBar"),lowHp:$("lowHp"),
   techPortrait:$("techPortrait"),turboTag:$("turboTag"),
+  hudCoop:$("hudCoop"),coopHpNum:$("coopHpNum"),
+  coopHpBar:$("coopHpBar"),coopState:$("coopState"),
   waveNum:$("waveNum"),enemiesLeft:$("enemiesLeft"),
   scoreNum:$("scoreNum"),comboNum:$("comboNum"),
   weaponName:$("weaponName"),weaponRole:$("weaponRole"),
@@ -513,8 +574,12 @@ function showNextAchToast(){
   },CONFIG.achievements.toastMs);
 }
 function checkAchievements(){
-  /* tutorial jogável (v1.4.0): treino não desbloqueia nada */
+  /* tutorial jogável (v1.4.0): treino não desbloqueia nada;
+     partida com mod (v1.5.0) também não desbloqueia */
   if(typeof tutorialRun!=="undefined"&&tutorialRun)return[];
+  if(typeof runIsolated==="function"&&runIsolated()&&
+     (mode==="playing"||mode==="paused"||mode==="shop"||
+      mode==="over"))return[];
   var result=evaluateAchievements(settings.achievements,
     achievementRunContext(),Date.now());
   if(!result.newly.length)return result.newly;
@@ -773,6 +838,27 @@ function updateHUD(){
   hudToggle("portraitLow",HUD_EL.techPortrait,"low",
     player.hp<=CONFIG.portrait.lowHp&&mode==="playing");
   hudClass("turboC",HUD_EL.turboTag,gameTime<turboUntil?"on":"");
+  /* coop local (v1.5.2): placa do P2 só existe em partida
+     coop; fora dela fica oculta e o HUD solo não muda */
+  if(HUD_EL.hudCoop){
+    var coopOn=runCoopActive()&&
+      (mode==="playing"||mode==="paused"||mode==="shop");
+    hudStyle("coopDisplay",HUD_EL.hudCoop,"display",
+      coopOn?"block":"none");
+    if(coopOn&&typeof coopP2!=="undefined"){
+      hudText("coopHpNum",HUD_EL.coopHpNum,
+        Math.max(0,Math.ceil(coopP2.hp)));
+      hudStyle("coopHpBarW",HUD_EL.coopHpBar,"width",
+        clamp(coopP2.hp/coopP2.maxHp*100,0,100).toFixed(1)+"%");
+      hudClass("coopHpBarC",HUD_EL.coopHpBar,
+        coopP2.downed||coopP2.hp<=30?"low":"");
+      hudText("coopState",HUD_EL.coopState,coopP2.downed
+        ?"CAÍDO · volta em "+Math.ceil(coopP2.downT)+
+          "s (chega perto pra reviver rápido)"
+        :(gameTime<coopP2.invulnUntil?"DE VOLTA · protegido"
+          :"setas movem · . atira · / dash"));
+    }
+  }
   var left=spawnQueue.length+pendingSplits.length;
   for(var ei=0;ei<enemies.length;ei++)
     if(enemies[ei].state!=="dying")left++;
@@ -918,7 +1004,8 @@ function addScore(base,label){
   /* tutorial jogável (v1.4.0): treino não pontua, nem feed */
   if(typeof tutorialRun!=="undefined"&&tutorialRun)return 0;
   var pts=Math.round(base*comboMultiplier()*
-    (isDailyRule("fast")?CONFIG.daily.fastScoreMul:1));
+    (isDailyRule("fast")?CONFIG.daily.fastScoreMul:1)*
+    modMultiplier("score"));
   score+=pts;
   if(label)feed(label+" <b>+"+fmt(pts)+"</b>");
   return pts;

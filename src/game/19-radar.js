@@ -75,6 +75,12 @@ function drawRadar(dt){
         :(settings.colorblind&&en.marked?"#cc79a7"
           :(settings.colorblind&&big?"#ffffff":null)));
   }
+  /* coop local (v1.5.2): P2 no radar como quadrado violeta
+     (azul no daltônico), forma distinta de inimigo/pickup */
+  if(typeof runCoopActive==="function"&&runCoopActive())
+    plot(coopP2.pos.x,coopP2.pos.z,
+      settings.colorblind?"#56b4e9":"#a78bfa",6,"square",
+      coopP2.downed?"#ef4444":"#ffffff");
   /* jogador no centro, apontando pra cima */
   g.fillStyle=pal.radarPlayer;
   g.beginPath();g.moveTo(C,C-10);g.lineTo(C-6.5,C+7);g.lineTo(C+6.5,C+7);g.closePath();g.fill();

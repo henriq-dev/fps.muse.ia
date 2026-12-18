@@ -190,7 +190,23 @@ function updateDiagOverlay(){
     " · GRAN "+poolActiveCount(grenadePool)+"/"+grenadePool.length+
     " · PAM "+poolActiveCount(launcherPool)+"/"+launcherPool.length+
     " · PICK "+pickups.length+
-    " · INIM "+epool.active+"/"+epool.total);
+    " · INIM "+epool.active+"/"+epool.total+"\n"+
+    /* procedural + worker (v1.5.1): layout da seed e
+       pré-cálculo fora do loop (FB = fallback síncrono) */
+    "LAYOUT "+layoutVariantCode(
+      layoutAppliedSeeds[currentMap],currentMap)+
+    " · WORKER "+(computeStats.disabled
+      ?"OFF ("+computeStats.reason+")"
+      :computeStats.done+"/"+computeStats.sent+
+       " jobs · "+computeStats.lastMs+" ms")+
+    " · FB "+computeStats.fallback+
+    /* coop local (v1.5.2): estado do P2 e custo declarado */
+    (runCoopActive()
+      ?"\nCOOP P2 "+Math.ceil(coopP2.hp)+"/"+coopP2.maxHp+
+        (coopP2.downed?" CAÍDO "+Math.ceil(coopP2.downT)+"s":"")+
+        " · abates "+coopP2.kills+" · quedas "+coopP2.downs+
+        " · avatar 11 malhas (só coop)"
+      :""));
 }
 /* prompt de interação no mesmo esquema (v1.1.0): elementos cacheados,
    escrita só quando muda e ritmo por dt real (antes descontava
@@ -313,6 +329,9 @@ function animate(){
           abilityCharge=clamp(
             abilityCharge+stepDt*1.15*dailyAbilityMul(),0,100);
         lastHSpeed=updatePlayer(stepDt);
+        /* coop local (v1.5.2): P2 anda/atira no mesmo passo
+           fixo; fora de coop é um retorno imediato */
+        updateCoopP2(stepDt);
         updateEnemies(stepDt*timeScale);
         if(mode!=="playing")break; /* morreu no passo: para aqui */
         updateProjectiles(stepDt*timeScale);

@@ -5,7 +5,11 @@ leitura de arena/objetivos e causa predominante na v1.3.9;
 tutorial jogável e função clara por arma na v1.4.0;
 pressão da arena e comparação de execuções na v1.4.1;
 correção do spawn de chefões e gates de release na v1.4.2;
-pacote visual 1 na v1.4.3)
+pacote visual 1 na v1.4.3;
+meta de draws fatias 1-3 nas v1.4.7-v1.4.9, <250 fechada;
+item 54 fatia 1 na v1.5.0: apresentação + mod JSON de sessão;
+item 54 fatia 2 na v1.5.1: procedural semeado + worker com fallback;
+item 54 fatia 3 na v1.5.2: coop local de tela compartilhada — lista fechada)
 
 O jogo entregue continua sendo **um HTML só, offline** —
 gerado com dois nomes de conteúdo idêntico: `jogo-fps-3d.html`
@@ -136,22 +140,87 @@ medição completa mesmo se uma meta cair (use
 `--strict-targets` pra transformar meta perdida em falha).
 
 **Números registrados e limite honesto:** a meta de
-**< 250 draws com onda cheia toda à vista segue NÃO
-fechada** — o pior caso medido em Alta continua
-**451–511 draws** (v1.3.0, três mapas), e as leituras de
-emulador/WebGL por software já registradas são onda cheia
-colada em Baixa com 414 draws e onda longe/ocluída com
-121. Nesta entrega o ambiente de build não conseguiu
-executar o Chrome solto (política de WebGL do emulador;
-os scripts de navegador saíram com código 2 dizendo isso),
-então **os três perfis novos ainda não têm número medido
-próprio**: a primeira execução de `?test=perf` num
-navegador/aparelho real é que preenche menu/onda/chefão
-neste formato. Draws/triângulos/geometrias medidos em
+**< 250 draws com onda cheia toda à vista FECHOU na
+v1.4.9** (fatia 3: emissivo por vértice, batch de escopo
+do inimigo por papel e fusão de papel de skin da arma).
+Mesmo protocolo `?test=perf`, 30/30 amostras, 5/5 passos
+(WebGL por software; raster 640×360 no harness local só
+pra velocidade, como na v1.4.8 — draws não dependem de
+resolução): menu 219→**168**, onda cheia 269,5→**199,7**
+(cena 67, sombra 10,7, pós 11, arma 13, inim/fx 98;
+dominante inimigos/FX) e chefão 279,4→**206,7**. O pior
+caso histórico era 451–511 draws (v1.3.0). Draws/
+triângulos/geometrias medidos em
 WebGL por software são comparáveis entre versões; frame
 time/FPS de software **não** provam desempenho em aparelho
 físico — isso só a mesma execução no aparelho prova, e o
 resultado marca `softwareGL` pra não misturar os dois.
+
+**Item 54, fatia 1 (v1.5.0): apresentação + mod JSON.**
+Apresentação (configurações do menu/pausa ou **F8**) é só
+camada DOM: jogando, HUD/toque/toast/números de dano somem,
+entram barras de letterbox e um botão discreto de saída;
+menu/pausa/loja voltam ao normal sem desligar a preferência
+da sessão. Não pausa, não solta Pointer Lock e não toca na
+cena — draws WebGL não mudam. Mod JSON (menu, caixa
+🧩 MOD JSON DA SESSÃO) é declarativo e validado: formato
+`bug-hunter-mod`, versão 1, nome curto e cinco
+multiplicadores clampados (`weaponDamage` 0,25–3,
+`enemyHp` 0,25–4, `enemySpeed` 0,5–1,75, `enemyDamage`
+0–3, `score` 0–3). Vale só na sessão/aba, congela no
+`startGame` e a partida vira laboratório: sem recorde,
+ranking, desafio do dia, progresso de história, conquistas,
+lifetime, comparação, replay/código BH2 nem compra de skin
+permanente; pressão adaptativa desliga e código BH2 aceito
+ignora o mod.
+
+**Item 54, fatia 2 (v1.5.1): procedural semeado + worker.**
+O layout da arena sai da seed da partida: barris e vidros
+que já existem (instanciados desde a v1.4.8, zero draw
+novo) são reposicionados por mapa com validação contra
+colisores estáticos, portais, objetivo, elevador e pads —
+candidato inválido não nasce e o item fica onde estava.
+Código BH2 reproduz o mesmo layout (a seed viaja no
+código) e o desafio do dia deriva o layout da data, igual
+pra todo mundo naquele dia; menu e tutorial ficam no
+layout original e vidro de fachada da Rua Neon não sai do
+prédio. O código do layout (ex.: `L-8K2QX`) aparece no
+feed, na pausa e no diagnóstico. Um Web Worker de Blob
+(single-file, offline) pré-computa plano das próximas
+ondas e layouts serializando as mesmas funções puras do
+jogo; sem suporte, com erro, resposta inválida ou timeout
+de 1,5 s, o cálculo síncrono idêntico assume e o worker
+desliga pela sessão — o gameplay nunca espera a thread.
+Status na caixa 🧬 do menu e no diagnóstico.
+
+**Item 54, fatia 3 (v1.5.2): coop local — lista fechada.**
+Segundo técnico **no mesmo aparelho e na mesma tela**: o P2
+é um avatar no mundo (câmera, HUD principal, loja, elevador
+e game over continuam do P1; tela dividida foi recusada
+porque dobraria os passes de render e quebraria a meta de
+draws da v1.4.9). Entrada: setas + `.` atira + `/` dash +
+`Enter` pula, ou o **segundo** controle conectado
+(analógico esquerdo move, direito mira, RT atira, B dash,
+A pula; com um controle só, ele continua do P1). Movimento
+e mira são relativos à câmera do P1 e o tiro trava no
+inimigo mais próximo no cone/alcance com linha de visão
+(camuflado fora da mira; P2 não quebra vidro/barril). Vida
+própria com queda e retorno ao lado do P1 em 8 s (60%,
+proteção de 2 s, P1 perto revive 3× mais rápido),
+regeneração fora de combate, pamonha do P2 cura o P2 e o
+item de vida da loja é da equipe (revive). ~45% dos
+inimigos perseguem o P2 (chefão fica no P1), orbe/corpo a
+corpo/pavio/pisada/explosão acertam os dois, inimigos com
++35% de vida e pressão desligada. Opt-in de sessão na
+caixa 👥 do menu, congela no `startGame`, código BH2 e
+tutorial ignoram, e a partida fica isolada de
+recorde/ranking/dia/história/conquistas/lifetime/
+comparação/replay/BH2/skin pelo guarda único
+`runIsolated()` (mod OU coop). Custo de render só no coop:
+avatar de 11 malhas (4 com sombra); no solo o grupo fica
+invisível e o custo é zero. **Com a v1.5.2 a lista inteira
+(itens 0–54 + meta de draws) fecha**; resta teste em
+aparelho real.
 
 ## Mapa das fontes
 

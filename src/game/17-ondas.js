@@ -172,12 +172,11 @@ function startWave(n){
      da seed de propósito (ver CONFIG.daily) */
   /* v1.3.2 (item 50): fora do desafio do dia, o plano sai da
      seed da partida (runSeed) — mesma seed, mesma fila, é o que
-     o código de desafio reproduz. Portal/drops/clima/IA fora. */
-  var plan=runMode==="daily"&&runDailyKey
-    ?buildWavePlan(n,dailyWaveRng(runDailyKey,n),
-       dailyPrevEventId(runDailyKey,n))
-    :buildWavePlan(n,runSeedWaveRng(runSeed,n),
-       seededPrevEventId(runSeed,n));
+     o código de desafio reproduz. Portal/drops/clima/IA fora.
+     v1.5.1 (item 54): o plano pode vir pré-computado do
+     worker; sem cache, takeWavePlan calcula síncrono com as
+     mesmas funções — fila idêntica nos dois caminhos. */
+  var plan=takeWavePlan(n);
   currentWaveEvent=plan.event;
   lastWaveEventId=plan.eventId||"";
   spawnQueue=plan.queue;
@@ -242,6 +241,9 @@ function startWave(n){
     (plan.event?" · "+plan.event.name:"")+
     " · "+MAP_NAMES[currentMap]);
   updateHUD();
+  /* worker (v1.5.1): pré-computa layouts e as próximas
+     ondas fora do loop; fallback síncrono se não vier */
+  prefetchRunCompute(n+1);
 }
 function updateWaves(dt){
   /* tutorial jogável (v1.4.0): sem onda, loja nem bônus —
@@ -326,3 +328,197 @@ function updateWaves(dt){
   }
 }
 
+
+/* ----- Workers com fallback (v1.5.1, item 54 fatia 2) -----
+   Um Web Worker de Blob (single-file, offline, sem rede)
+   PRÉ-computa o que é puro e determinístico: plano das
+   próximas ondas e layout procedural dos mapas. A fonte do
+   worker é montada serializando as MESMAS funções puras do
+   jogo (toString) + o recorte do CONFIG que elas leem —
+   sem cópia manual pra dessincronizar. O gameplay nunca
+   espera a thread: startWave/applyCurrentLayout usam o
+   cache se ele chegou e calculam síncrono, idêntico, se
+   não chegou. Sem Worker/Blob, erro, resposta inválida ou
+   timeout desligam o worker pela sessão e o caminho
+   síncrono de sempre assume — inclusive em file:// e em
+   iframe que bloqueia blob. */
+var computeWorker=null,computeWorkerUrl="";
+var computeJobSeq=0,computePending={},computePendingKeys={};
+function computeWorkerSource(){
+  var fns=[clamp,dailySeed,mulberry32,dailyWaveSeed,
+    dailyWaveRng,runSeedWaveSeed,runSeedWaveRng,
+    seededPrevEventId,dailyPrevEventId,isBossWave,
+    wavePhaseFor,waveEventDef,waveBaseTotal,waveTotalFor,
+    bruteCountForWave,waveWeightsFor,pickWaveType,
+    waveEventFor,waveCapForEvent,buildWavePlan,
+    layoutAabbOverlap,proceduralLayout];
+  return "var CONFIG="+JSON.stringify({caps:CONFIG.caps,
+      waves:CONFIG.waves,item54:CONFIG.item54})+";\n"+
+    "var BOSS_CYCLE="+JSON.stringify(BOSS_CYCLE)+";\n"+
+    fns.map(function(fn){return fn.toString();}).join("\n")+
+    "\nonmessage=function(e){var j=e.data;try{"+
+    "var p=j.payload,out=null;"+
+    "if(j.kind==='wavePlan'){out=p.dateKey?"+
+    "buildWavePlan(p.wave,dailyWaveRng(p.dateKey,p.wave),"+
+    "dailyPrevEventId(p.dateKey,p.wave)):"+
+    "buildWavePlan(p.wave,runSeedWaveRng(p.seed,p.wave),"+
+    "seededPrevEventId(p.seed,p.wave));}"+
+    "else if(j.kind==='layout'){out=proceduralLayout("+
+    "p.seed,p.map,p.centerX,p.items,p.obstacles,p.zones);}"+
+    "postMessage({id:j.id,key:j.key,ok:true,result:out});"+
+    "}catch(err){postMessage({id:j.id,key:j.key,ok:false,"+
+    "error:String(err&&err.message||err)});}};";
+}
+function disableComputeWorker(reason){
+  computeStats.disabled=true;
+  computeStats.reason=reason||"erro";
+  if(computeWorker){
+    try{computeWorker.terminate();}catch(e){}
+    computeWorker=null;
+  }
+  Object.keys(computePending).forEach(function(id){
+    var pending=computePending[id];
+    clearTimeout(pending.timer);
+    delete computePending[id];
+    delete computePendingKeys[pending.key];
+    if(pending.onDone)pending.onDone(null);
+  });
+  if(typeof syncProceduralUI==="function")syncProceduralUI();
+}
+function ensureComputeWorker(){
+  if(computeStats.disabled)return null;
+  if(computeWorker)return computeWorker;
+  try{
+    if(typeof Worker==="undefined"||
+       typeof Blob==="undefined"||
+       !window.URL||!URL.createObjectURL)
+      throw new Error("sem suporte");
+    computeWorkerUrl=URL.createObjectURL(new Blob(
+      [computeWorkerSource()],{type:"text/javascript"}));
+    computeWorker=new Worker(computeWorkerUrl);
+    computeWorker.onmessage=function(e){
+      var msg=e.data||{};
+      var pending=computePending[msg.id];
+      if(!pending||pending.key!==msg.key)return;
+      clearTimeout(pending.timer);
+      delete computePending[msg.id];
+      delete computePendingKeys[pending.key];
+      computeStats.lastMs=Math.max(0,
+        Math.round(performance.now()-pending.t0));
+      if(msg.ok&&pending.validate(msg.result)){
+        computeStats.done++;
+        pending.onDone(msg.result);
+      }else pending.onDone(null);
+      if(typeof syncProceduralUI==="function")
+        syncProceduralUI();
+    };
+    computeWorker.onerror=function(){
+      disableComputeWorker("erro na thread");
+    };
+  }catch(e){
+    disableComputeWorker("sem suporte neste aparelho");
+    return null;
+  }
+  return computeWorker;
+}
+/* envia um job de pré-cálculo; onDone(result|null) — null
+   significa "não veio, usa o síncrono quando precisar".
+   Nunca bloqueia quem chama. */
+function postComputeJob(kind,key,payload,validate,onDone){
+  if(computeStats.disabled||computePendingKeys[key])
+    return false;
+  var worker=ensureComputeWorker();
+  if(!worker)return false;
+  var id=++computeJobSeq;
+  var timer=setTimeout(function(){
+    if(!computePending[id])return;
+    disableComputeWorker("timeout de "+
+      CONFIG.item54.worker.timeoutMs+" ms");
+  },CONFIG.item54.worker.timeoutMs);
+  computePending[id]={key:key,validate:validate,
+    onDone:onDone,t0:performance.now(),timer:timer};
+  computePendingKeys[key]=id;
+  try{
+    worker.postMessage({id:id,kind:kind,key:key,
+      payload:payload});
+    computeStats.sent++;
+    return true;
+  }catch(e){
+    clearTimeout(timer);
+    delete computePending[id];
+    delete computePendingKeys[key];
+    disableComputeWorker("postMessage recusado");
+    return false;
+  }
+}
+function pruneComputeCaches(){
+  [layoutCache,wavePlanCache].forEach(function(cache){
+    var keys=Object.keys(cache);
+    while(keys.length>64)delete cache[keys.shift()];
+  });
+}
+function wavePlanKey(n){
+  return runMode==="daily"&&runDailyKey
+    ?"plan:daily:"+runDailyKey+":"+n
+    :"plan:run:"+runSeed+":"+n;
+}
+function computeWavePlanSync(n){
+  return runMode==="daily"&&runDailyKey
+    ?buildWavePlan(n,dailyWaveRng(runDailyKey,n),
+       dailyPrevEventId(runDailyKey,n))
+    :buildWavePlan(n,runSeedWaveRng(runSeed,n),
+       seededPrevEventId(runSeed,n));
+}
+/* plano pré-computado é consumido uma vez (a fila é
+   deslocada pelo spawn); sem cache, síncrono idêntico */
+function takeWavePlan(n){
+  var key=wavePlanKey(n);
+  var plan=wavePlanCache[key];
+  if(plan&&validWavePlanResult(plan,n)){
+    delete wavePlanCache[key];
+    return plan;
+  }
+  computeStats.fallback++;
+  return computeWavePlanSync(n);
+}
+function prefetchWavePlan(n){
+  n=Math.max(1,Math.floor(+n)||1);
+  var key=wavePlanKey(n);
+  if(wavePlanCache[key])return;
+  postComputeJob("wavePlan",key,
+    {wave:n,seed:runSeed,
+     dateKey:runMode==="daily"?runDailyKey:""},
+    function(result){return validWavePlanResult(result,n);},
+    function(result){
+      if(result){wavePlanCache[key]=result;
+        pruneComputeCaches();}
+    });
+}
+function prefetchLayouts(seed){
+  if(seed===null||seed===undefined)return;
+  for(var map=0;map<4;map++){
+    (function(map){
+      var key="layout:"+seed+":"+map;
+      if(layoutCache[key])return;
+      var data=layoutJobData(seed,map);
+      postComputeJob("layout",key,data,
+        function(result){
+          return validLayoutResult(result,data.items.length);
+        },
+        function(result){
+          if(result){layoutCache[key]=result;
+            pruneComputeCaches();}
+        });
+    })(map);
+  }
+}
+/* pré-cálculo da partida: layouts dos 4 mapas + planos das
+   próximas ondas. Chamado no startGame e a cada startWave;
+   tudo fora do caminho crítico e com fallback síncrono. */
+function prefetchRunCompute(nextWave){
+  if(typeof tutorialRun!=="undefined"&&tutorialRun)return;
+  prefetchLayouts(currentLayoutSeed());
+  var base=Math.max(1,Math.floor(+nextWave)||1);
+  for(var i=0;i<CONFIG.item54.worker.prefetchWaves;i++)
+    prefetchWavePlan(base+i);
+}

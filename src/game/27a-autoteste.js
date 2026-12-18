@@ -2554,20 +2554,103 @@ function runSmokeTests(){
           return p.drawBudget[k]>0;}));
     });
     var onda=perfProfileById("onda-cheia-rua-neon");
-    var dentro=perfBudgetEvaluation(onda,{scene:150,shadow:60,
-      post:12,viewmodel:40,enemiesFx:150});
+    var dentro=perfBudgetEvaluation(onda,{scene:67,shadow:11,
+      post:11,viewmodel:13,enemiesFx:98});
     t("dentro do orçamento passa e nomeia dominante",
-      dentro.met&&dentro.dominant==="scene");
-    var fora=perfBudgetEvaluation(onda,{scene:150,shadow:60,
-      post:12,viewmodel:40,enemiesFx:260});
+      dentro.met&&dentro.dominant==="enemiesFx");
+    var fora=perfBudgetEvaluation(onda,{scene:67,shadow:11,
+      post:11,viewmodel:13,enemiesFx:260});
     t("estourar parcela falha mesmo com total baixo",
       !fora.met&&fora.over.length===1&&
       fora.over[0]==="enemiesFx"&&
       fora.dominant==="enemiesFx"&&
-      fora.parts.enemiesFx.overBy===70);
+      fora.parts.enemiesFx.overBy===150);
     t("resumo do orçamento nomeia o estouro",
       perfBudgetSummary(fora).indexOf("ESTOUROU")>=0&&
       perfBudgetSummary(dentro).indexOf("ok")>=0);
+    /* instancing vivo (v1.4.7): cor/emissivo/alfa por
+       instância lidos do material individual da entidade */
+    var vivoStd=enemyLiveInstanceValues({
+      color:{r:0.2,g:0.3,b:0.4},
+      emissive:{r:1,g:0.4,b:0.25},emissiveIntensity:1.6,
+      opacity:0.5});
+    t("material vivo padrão vira valores de instância",
+      vivoStd[0]===0.2&&vivoStd[3]===1.6&&
+      Math.abs(vivoStd[4]-0.64)<1e-9&&vivoStd[6]===0.5);
+    var vivoBasic=enemyLiveInstanceValues({
+      color:{r:2,g:0.1,b:0.2}});
+    t("material básico sem emissivo/opacidade usa neutro",
+      vivoBasic[0]===2&&vivoBasic[3]===0&&vivoBasic[6]===1);
+    t("material ausente não quebra o sync",
+      enemyLiveInstanceValues(null)[6]===1);
+    /* fatia 2 dos draws (v1.4.8): plano de instancing dos
+       interativos e corte de mips do bloom, puros */
+    var planoRua=interactableDrawPlan(16,5,2);
+    t("vidros/barris da Rua: 63 draws viram 6",
+      planoRua.before===63&&planoRua.after===6);
+    var planoVazio=interactableDrawPlan(0,0,2);
+    t("mapa sem interativo não cria draw",
+      planoVazio.before===0&&planoVazio.after===0);
+    var rtFalso=function(){return{texture:{},
+      disposed:false,dispose:function(){
+        this.disposed=true;}};};
+    var passeFalso={nMips:5,
+      renderTargetsVertical:[rtFalso(),rtFalso(),rtFalso(),
+        rtFalso(),rtFalso()],
+      renderTargetsHorizontal:[rtFalso(),rtFalso(),rtFalso(),
+        rtFalso(),rtFalso()],
+      separableBlurMaterials:[rtFalso(),rtFalso(),rtFalso(),
+        rtFalso(),rtFalso()],
+      compositeMaterial:{uniforms:{
+        blurTexture4:{value:null},blurTexture5:{value:null}}}};
+    var nivel3=passeFalso.renderTargetsVertical[2].texture;
+    eq("cortar bloom 5→3 mips economiza 4 draws",
+      trimBloomMips(passeFalso,3),4);
+    t("composite reaponta pro nível mantido e libera o resto",
+      passeFalso.nMips===3&&
+      passeFalso.renderTargetsVertical.length===3&&
+      passeFalso.compositeMaterial.uniforms
+        .blurTexture4.value===nivel3&&
+      passeFalso.compositeMaterial.uniforms
+        .blurTexture5.value===nivel3);
+    eq("cortar de novo não economiza nem quebra",
+      trimBloomMips(passeFalso,3),0);
+    eq("passe sem estrutura fica intacto",
+      trimBloomMips({nMips:5,renderTargetsVertical:[]},3),0);
+    eq("passe ausente não quebra o composer",
+      trimBloomMips(null,3),0);
+    /* fatia 3 dos draws (v1.4.9): emissivo por vértice,
+       papel vivo do escopo e razão de cor do papel de skin */
+    var emiVert=batchEmissiveOf({
+      emissive:{r:1,g:0.5,b:0.25},emissiveIntensity:2});
+    t("emissivo sem textura vira valor por vértice",
+      emiVert[0]===2&&emiVert[1]===1&&emiVert[2]===0.5);
+    t("emissivo com textura não viaja por vértice",
+      batchEmissiveOf({emissive:{r:1,g:1,b:1},
+        emissiveIntensity:1,emissiveMap:{}})[0]===0&&
+      batchEmissiveOf(null)[0]===0);
+    var escopo=enemyScopeInstanceValues({
+      body:{color:{r:0.1,g:0.2,b:0.3},
+        emissive:{r:1,g:0.4,b:0.25},emissiveIntensity:1.6,
+        opacity:0.5},
+      shell:{color:{r:0.01,g:0.02,b:0.03},opacity:0.5},
+      accent:{color:{r:2,g:0.1,b:0.2},opacity:0.5},
+      eye:{color:{r:3,g:0.2,b:0.4},opacity:0.5}});
+    t("escopo lê corpo/carapaça/acento/olho e flash",
+      escopo.body[3]===0.5&&escopo.shell[0]===0.01&&
+      escopo.accent[0]===2&&escopo.eye[0]===3&&
+      escopo.flash[0]===1.6&&
+      Math.abs(escopo.flash[1]-0.64)<1e-9);
+    t("escopo sem manto usa alfa neutro",
+      escopo.cloak[3]===1&&
+      enemyScopeInstanceValues(null).body[3]===1);
+    var razao=weaponRoleVertexColor(
+      {r:0.4,g:0.1,b:0.05},{r:0.2,g:0.2,b:0.1});
+    t("razão do papel preserva variação relativa",
+      razao[0]===2&&razao[1]===0.5&&razao[2]===0.5);
+    t("razão com referência escura não divide por zero",
+      weaponRoleVertexColor({r:0.4,g:0,b:0},
+        {r:0,g:0,b:0})[0]===0.4);
     /* política adaptativa: pós, sombra, resolução, preset */
     var opts={ceilingRank:2,badMs:20,goodMs:18,minScale:0.6,
       step:0.1,badSustainSeconds:2,goodSustainScaleSeconds:6,
@@ -2610,6 +2693,212 @@ function runSmokeTests(){
       migrateSettings({bloom:false}).bloom,false);
     eq("bloom lixo cai no padrão",
       migrateSettings({bloom:"sim"}).bloom,true);
+  });
+
+  run("item 54 fatia 1: apresentação e mod JSON",function(){
+    var def=defaultModConfig();
+    t("mod padrão nasce inativo em 1x",
+      def.active===false&&def.multipliers.enemyHp===1&&
+      modConfigSummary(def).indexOf("nenhum mod")>=0);
+    var parsed=parseModConfig(modTemplateText());
+    t("modelo do menu valida e ativa",
+      parsed.ok&&parsed.config.active&&
+      parsed.config.name==="Arena pesada");
+    near("modelo: vida dos inimigos 1,5x",
+      parsed.config.multipliers.enemyHp,1.5);
+    t("resumo declara os multiplicadores",
+      modConfigSummary(parsed.config).indexOf("vida dos inimigos 1,5x")>=0);
+    var clamped=parseModConfig(JSON.stringify({
+      format:"bug-hunter-mod",version:1,name:"  Teste   pesado  ",
+      multipliers:{weaponDamage:99,enemyHp:0.01,
+        enemySpeed:2,enemyDamage:-1,score:3,voo:9},
+      extra:true}));
+    t("fora da faixa limita e avisa, desconhecido ignora",
+      clamped.ok&&clamped.config.multipliers.weaponDamage===3&&
+      clamped.config.multipliers.enemyHp===0.25&&
+      clamped.config.multipliers.enemySpeed===1.75&&
+      clamped.config.multipliers.enemyDamage===0&&
+      clamped.warnings.length>=5);
+    eq("nome do mod é saneado",clamped.config.name,"Teste pesado");
+    t("JSON quebrado recusa inteiro",
+      parseModConfig("{quebrado").ok===false);
+    t("formato errado recusa",
+      parseModConfig('{"format":"outro","version":1,'+
+        '"multipliers":{}}').ok===false);
+    t("versão futura recusa",
+      parseModConfig('{"format":"bug-hunter-mod","version":99,'+
+        '"multipliers":{}}').ok===false);
+    t("multiplicador texto recusa",
+      parseModConfig('{"format":"bug-hunter-mod","version":1,'+
+        '"multipliers":{"enemyHp":"muito"}}').ok===false);
+    t("sem multipliers recusa",
+      parseModConfig('{"format":"bug-hunter-mod","version":1}')
+        .ok===false);
+    t("mod gigante recusa antes do parse",
+      parseModConfig(" ".repeat(
+        CONFIG.item54.modding.maxBytes+1)).ok===false);
+    var neutral=parseModConfig(JSON.stringify({
+      format:"bug-hunter-mod",version:1,name:"Neutro",
+      multipliers:{enemyHp:1}}));
+    t("tudo 1x é válido mas inativo",
+      neutral.ok&&neutral.config.active===false);
+    var clone=cloneModConfig(parsed.config);
+    clone.multipliers.enemyHp=4;
+    t("clone não altera a origem",
+      parsed.config.multipliers.enemyHp===1.5);
+    t("apresentação jogando esconde HUD/toque e mostra chrome",
+      presentationLayerState(true,"playing").hideHud&&
+      presentationLayerState(true,"playing").hideTouch&&
+      presentationLayerState(true,"playing").showChrome);
+    t("apresentação na pausa não esconde o painel",
+      !presentationLayerState(true,"paused").hideHud&&
+      !presentationLayerState(true,"paused").showChrome);
+    t("apresentação desligada é neutra",
+      !presentationLayerState(false,"playing").hideHud);
+    eq("tecla da apresentação é F8",
+      CONFIG.item54.presentation.key,"f8");
+  });
+
+
+  run("item 54 fatia 2: procedural semeado e worker",function(){
+    eq("seed do layout é a seed da partida",
+      layoutSeedForRun("normal",123456,"",false),123456);
+    eq("seed do layout no dia sai da data",
+      layoutSeedForRun("daily",999,"2026-12-18",false),
+      dailySeed("layout-daily:2026-12-18"));
+    t("tutorial fica no layout original",
+      layoutSeedForRun("normal",123456,"",true)===null);
+    eq("código do layout é determinístico",
+      layoutVariantCode(123456,0),layoutVariantCode(123456,0));
+    t("código muda com o mapa",
+      layoutVariantCode(123456,0)!==layoutVariantCode(123456,1));
+    eq("sem seed o código é ORIGINAL",
+      layoutVariantCode(null,0),"ORIGINAL");
+    var items=[];
+    for(var i=0;i<8;i++)items.push({kind:"barrel",
+      x:-18+i*5,z:(i%2?9:-9),hw:0.475,hd:0.475,movable:true});
+    items.push({kind:"glass",x:0,z:18,hw:0.12,hd:2.3,
+      movable:false});
+    var zones=[{x:0,z:-28.6,r:3.2},{x:0,z:0,r:3.4}];
+    var obstacles=[{x:-8,z:-9,hw:2,hd:2},{x:12,z:9,hw:2,hd:2}];
+    var a=proceduralLayout(424242,0,0,items,obstacles,zones);
+    var b=proceduralLayout(424242,0,0,items,obstacles,zones);
+    eq("mesma seed, mesmo layout",
+      JSON.stringify(a),JSON.stringify(b));
+    var c=proceduralLayout(777,0,0,items,obstacles,zones);
+    t("seed diferente, layout diferente",
+      JSON.stringify(a)!==JSON.stringify(c));
+    t("item fixo (fachada) não sai do lugar",
+      a[a.length-1].dx===0&&a[a.length-1].dz===0);
+    var cfg=CONFIG.item54.procedural;
+    var ringOk=a.every(function(o,idx){
+      var r=Math.sqrt(o.dx*o.dx+o.dz*o.dz);
+      return r===0||(r>=cfg.barrelOffset[0]-1e-9&&
+        r<=cfg.barrelOffset[1]+1e-9)||idx===a.length-1;
+    });
+    t("offset dentro do anel configurado ou zero",ringOk);
+    var moved=a.filter(function(o){
+      return o.dx!==0||o.dz!==0;}).length;
+    t("variação visível: maioria dos barris anda",moved>=5);
+    var safe=a.every(function(o,idx){
+      var x=items[idx].x+o.dx,z=items[idx].z+o.dz;
+      if(Math.abs(x)>cfg.bounds-items[idx].hw||
+         Math.abs(z)>cfg.bounds-items[idx].hd)return false;
+      return zones.every(function(zn){
+        var dx=x-zn.x,dz=z-zn.z;
+        return dx*dx+dz*dz>=zn.r*zn.r;})&&
+        obstacles.every(function(ob){
+          return !layoutAabbOverlap(x,z,items[idx].hw,
+            items[idx].hd,ob.x,ob.z,ob.hw,ob.hd,
+            cfg.obstaclePad);});
+    });
+    t("layout respeita arena, zonas e obstáculos",safe);
+    var boxed=proceduralLayout(1,0,0,
+      [{kind:"barrel",x:0,z:0,hw:0.475,hd:0.475,movable:true}],
+      [{x:0,z:0,hw:30,hd:30}],[]);
+    t("sem candidato válido, item fica onde nasceu",
+      boxed[0].dx===0&&boxed[0].dz===0);
+    var plan=buildWavePlan(7,runSeedWaveRng(99,7),
+      seededPrevEventId(99,7));
+    t("plano real passa na validação do worker",
+      validWavePlanResult(plan,7));
+    t("plano de outra onda é recusado",
+      !validWavePlanResult(plan,8));
+    t("fila adulterada é recusada",
+      !validWavePlanResult({wave:7,queue:["bug",42],
+        total:2,cap:5,eventId:null},7));
+    t("evento desconhecido é recusado",
+      !validWavePlanResult({wave:7,queue:["bug"],
+        total:1,cap:5,eventId:"voo"},7));
+    t("layout válido passa na validação",
+      validLayoutResult(a,items.length));
+    t("layout com contagem errada é recusado",
+      !validLayoutResult(a,items.length+1));
+    t("layout com NaN é recusado",
+      !validLayoutResult([{dx:NaN,dz:0}],1));
+    t("layout com salto gigante é recusado",
+      !validLayoutResult([{dx:99,dz:0}],1));
+    t("worker tem timeout e prefetch declarados",
+      CONFIG.item54.worker.timeoutMs>=500&&
+      CONFIG.item54.worker.prefetchWaves>=1);
+  });
+
+  run("item 54 fatia 3: coop local",function(){
+    var cfg=CONFIG.item54.coop;
+    near("inimigo coop nasce com +35% de vida",
+      coopEnemyHpMul(true),1.35);
+    eq("solo não muda a vida do inimigo",coopEnemyHpMul(false),1);
+    eq("fração declarada mira o P2",
+      coopTargetFor(0.1,true,false),2);
+    eq("resto continua no P1",coopTargetFor(0.9,true,false),1);
+    eq("chefão fica no P1",coopTargetFor(0,true,true),1);
+    eq("sem coop ninguém mira o P2",
+      coopTargetFor(0,false,false),1);
+    var kb=coopKeysInput(
+      {arrowup:true,arrowright:true,".":true,"/":true,
+       enter:true},defaultKeyBindings());
+    t("setas movem na diagonal normalizada",
+      kb.ix>0.7&&kb.iz<-0.7&&Math.abs(kb.len-1)<1e-9);
+    t("teclas do P2 atiram, dash e pulam",
+      kb.fire&&kb.dash&&kb.jump);
+    var bound=defaultKeyBindings();bound.reload=".";
+    t("tecla remapeada do P1 vence a do P2",
+      coopKeysInput({".":true},bound).fire===false);
+    t("sem tecla, P2 parado e sem tiro",
+      coopKeysInput({},defaultKeyBindings()).len===0&&
+      !coopKeysInput({},defaultKeyBindings()).fire);
+    var list=[{x:0,z:-10,alive:true},{x:3,z:-6,alive:true},
+      {x:0,z:8,alive:true},{x:0,z:-40,alive:true},
+      {x:0,z:-4,alive:false}];
+    eq("tiro trava no mais próximo do cone",
+      coopAimIndex(0,0,0,-1,list),1);
+    eq("atrás e fora de alcance não entram",
+      coopAimIndex(0,0,0,-1,
+        [{x:0,z:8,alive:true},{x:0,z:-40,alive:true}]),-1);
+    eq("encostado acerta mesmo fora do cone",
+      coopAimIndex(0,0,0,-1,[{x:2,z:1,alive:true}]),0);
+    eq("mira zerada não trava em ninguém",
+      coopAimIndex(0,0,0,0,list),-1);
+    near("queda desce no ritmo normal longe do P1",
+      coopDownTick(8,1,20),7);
+    near("P1 perto revive 3x mais rápido",
+      coopDownTick(8,1,2),5);
+    eq("contagem da queda não fica negativa",
+      coopDownTick(0.5,1,1),0);
+    eq("retorno com 60% da vida",coopRespawnHp(100),60);
+    eq("retorno respeita teto maior (loja)",
+      coopRespawnHp(140),84);
+    near("sem dano recente, regenera",
+      coopRegenHp(50,100,10,2),55);
+    eq("dano recente segura a regeneração",
+      coopRegenHp(50,100,2,2),50);
+    eq("regeneração não passa do teto",
+      coopRegenHp(99,100,10,10),100);
+    eq("caído não regenera",coopRegenHp(0,100,99,10),0);
+    t("balanceamento declarado e contido",
+      cfg.targetShare>0&&cfg.targetShare<0.5&&
+      cfg.enemyHpMul>1&&cfg.enemyHpMul<=1.5&&
+      cfg.downSeconds>=4&&cfg.fireRange>=20);
   });
 
   return{ok:failures.length===0,total:total,passed:passed,
