@@ -1,0 +1,1078 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#04060e">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2304060e'/%3E%3Cg stroke='%2322d3ee' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M18 26 8 18M18 38H7M18 48l-9 7M46 26l10-8M46 38h11M46 48l9 7'/%3E%3C/g%3E%3Cellipse cx='32' cy='38' rx='15' ry='17' fill='%230e7490' stroke='%23a5f3fc' stroke-width='3'/%3E%3Ccircle cx='32' cy='17' r='8' fill='%23155e75' stroke='%23a5f3fc' stroke-width='3'/%3E%3Cpath d='M32 24v29' stroke='%23f0abfc' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='26' cy='35' r='3' fill='%23fde68a'/%3E%3Ccircle cx='38' cy='35' r='3' fill='%23fde68a'/%3E%3C/svg%3E">
+<title>Bug Hunter FPS — Protocolo Pamonha</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#04060e;color:#e8f4ff;
+    font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Helvetica Neue",Arial,sans-serif;
+    user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none}
+  #game{position:fixed;inset:0}
+  #game canvas{display:block;width:100%;height:100%}
+  .mono{font-family:ui-monospace,"Cascadia Mono",Consolas,Menlo,monospace;font-variant-numeric:tabular-nums}
+
+  /* ---------- HUD ---------- */
+  #hud{position:fixed;inset:0;pointer-events:none;z-index:5;opacity:0;transition:opacity .35s}
+  #hud.on{opacity:1}
+  /* correção v1.1.8: com menu/pausa/loja/game over aberto, o HUD de
+     combate esmaece atrás do painel (antes vazava legível e
+     confundia, diagnóstico inclusive); mira de sniper e vinheta de
+     câmera lenta somem junto. Quem liga/desliga é transitionTo. */
+  body.overlayOpen #hud{opacity:.14}
+  body.overlayOpen #scopeOv,body.overlayOpen #slowVin{opacity:0!important}
+  .plate{background:linear-gradient(160deg,rgba(8,18,36,.78),rgba(5,10,24,.62));
+    border:1px solid rgba(56,224,255,.35);border-radius:10px;
+    box-shadow:0 0 18px rgba(34,211,238,.14),inset 0 0 22px rgba(34,211,238,.05);
+    backdrop-filter:blur(3px);padding:8px 12px}
+  #hudHealth{position:absolute;left:14px;top:calc(12px + env(safe-area-inset-top,0px));min-width:252px;
+    display:flex;gap:10px;align-items:center}
+  #hudHealth .lbl{font-size:10px;letter-spacing:.22em;color:#7dd3fc;font-weight:700}
+  #hpRow{display:flex;align-items:baseline;gap:8px}
+  #hpNum{font-size:34px;font-weight:800;line-height:1;text-shadow:0 0 14px rgba(34,211,238,.65)}
+  #hpMax{font-size:13px;color:#94a3b8}
+  #hpBarWrap{height:10px;margin-top:6px;background:rgba(255,255,255,.09);border-radius:5px;overflow:hidden;
+    border:1px solid rgba(255,255,255,.14)}
+  #hpBar{height:100%;width:100%;border-radius:5px;
+    background:linear-gradient(90deg,#0891b2,#22d3ee,#a5f3fc);transition:width .18s ease-out}
+  #hpBar.low{background:linear-gradient(90deg,#b91c1c,#ef4444,#fca5a5)}
+  /* retrato do técnico (v1.0.7): SVG inline, sem imagem externa.
+     Fica dentro da placa de vida, longe de mira, radar e botões touch. */
+  #techPortrait{width:56px;height:56px;flex:0 0 auto;border-radius:10px;overflow:hidden;
+    border:1px solid rgba(56,224,255,.45);background:radial-gradient(circle at 50% 32%,#164e7e,#081a33 78%);
+    box-shadow:inset 0 0 14px rgba(34,211,238,.25)}
+  #techPortrait svg{display:block;width:100%;height:100%}
+  #techPortrait .mouthLow{display:none}
+  #techPortrait.low{border-color:#f87171;box-shadow:0 0 14px rgba(239,68,68,.55);
+    animation:portraitLow 1s infinite}
+  #techPortrait.low .mouthOk{display:none}
+  #techPortrait.low .mouthLow{display:block}
+  #techPortrait.hurt{animation:portraitHurt .26s ease-out}
+  @keyframes portraitLow{0%,100%{filter:saturate(.55) brightness(.85)}50%{filter:saturate(1) brightness(1.05)}}
+  @keyframes portraitHurt{0%{transform:translateX(0);filter:brightness(1.7) saturate(.4)}
+    30%{transform:translateX(-2.5px)}60%{transform:translateX(2px)}100%{transform:none;filter:none}}
+  #hudHealth .hpInfo{flex:1;min-width:0}
+  #turboTag{display:none;margin-top:6px;font-size:11px;font-weight:800;letter-spacing:.14em;color:#fbbf24}
+  #turboTag.on{display:block;animation:turboPulse .5s infinite alternate}
+  @keyframes turboPulse{from{opacity:.55}to{opacity:1;text-shadow:0 0 12px rgba(251,191,36,.9)}}
+
+  #hudWave{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);
+    text-align:center;padding:6px 20px}
+  #waveNum{font-size:21px;font-weight:800;letter-spacing:.12em;line-height:1.05}
+  #waveNum b{color:#f0abfc;text-shadow:0 0 14px rgba(232,121,249,.8)}
+  #enemiesLeft{font-size:11px;letter-spacing:.18em;color:#fda4af;font-weight:700;margin-top:2px}
+  /* leitura de arena (v1.3.9): onda/capítulo/evento/restantes e
+     objetivo sempre legíveis — placa um pouco mais opaca, texto
+     com sombra curta e largura contida pra não invadir vida/placar */
+  #hudWave{max-width:min(52vw,620px);background:linear-gradient(160deg,rgba(8,18,36,.88),rgba(5,10,24,.74))}
+  #waveNum{color:#f8fafc;text-shadow:0 1px 3px #000,0 0 10px rgba(56,224,255,.35);text-wrap:balance}
+  #enemiesLeft{text-shadow:0 1px 3px #000}
+  /* indicadores de borda (v1.3.9): ameaça = triângulo apontando,
+     pickup importante = losango com símbolo; distância embaixo.
+     Pequenos, sem glow forte e sem capturar toque. */
+  #edgeMarkers{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+  .edgeMarker{position:absolute;left:0;top:0;width:38px;height:42px;margin:-21px 0 0 -19px;
+    display:none;flex-direction:column;align-items:center;justify-content:center;gap:0;
+    color:#fecdd3;font-weight:900;text-shadow:0 1px 3px #000;will-change:transform,opacity}
+  .edgeMarker.on{display:flex}
+  .edgeMarker .edgeGlyph{display:grid;place-items:center;width:27px;height:27px;font-size:15px;line-height:1;
+    background:rgba(20,6,12,.72);border:1.5px solid rgba(251,113,133,.9);
+    clip-path:polygon(50% 0,100% 100%,0 100%);padding-top:7px}
+  .edgeMarker.boss .edgeGlyph{width:31px;height:31px;font-size:17px;border-color:#fda4af;background:rgba(40,6,16,.82)}
+  .edgeMarker.pickup{color:#fef3c7}
+  .edgeMarker.pickup .edgeGlyph{background:rgba(24,18,4,.74);border-color:rgba(251,191,36,.92);
+    clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%);padding-top:0;font-size:13px}
+  .edgeMarker .edgeDist{font-size:9.5px;line-height:1.15;letter-spacing:.04em;color:#f8fafc;
+    background:rgba(2,6,18,.62);border-radius:4px;padding:0 3px;margin-top:1px}
+
+  #hudScore{position:absolute;right:14px;top:calc(12px + env(safe-area-inset-top,0px));text-align:right;min-width:150px}
+  #scoreNum{font-size:27px;font-weight:800;line-height:1;color:#fde68a;text-shadow:0 0 14px rgba(251,191,36,.55)}
+  #scoreLbl{font-size:10px;letter-spacing:.24em;color:#94a3b8;font-weight:700}
+  #comboNum{font-size:13px;font-weight:800;color:#f0abfc;min-height:17px}
+  #radar{position:absolute;right:14px;top:calc(104px + env(safe-area-inset-top,0px));
+    width:118px;height:118px;border-radius:50%;border:1px solid rgba(56,224,255,.4);
+    background:radial-gradient(circle,rgba(6,24,40,.72),rgba(3,10,22,.85));
+    box-shadow:0 0 18px rgba(34,211,238,.18)}
+
+  /* diagnóstico opcional (v1.0.8): coluna esquerda abaixo da vida,
+     longe da mira (centro), do radar (direita) e dos botões touch;
+     no touch desloca pra direita do botão MIRA (canto esquerdo) */
+  #diagOv{position:absolute;left:14px;top:calc(118px + env(safe-area-inset-top,0px));
+    display:none;font-size:11px;line-height:1.5;color:#a5f3fc;
+    white-space:pre-line;padding:7px 10px;letter-spacing:.04em}
+  #diagOv.on{display:block}
+  body.touch #diagOv{left:76px;max-width:300px}
+  #hudAmmo{position:absolute;right:16px;bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    text-align:right;padding:8px 16px 10px}
+  #weaponName{font-size:11px;letter-spacing:.2em;font-weight:800;color:#7dd3fc}
+  /* função clara por arma (v1.4.0): papel + números da equipada,
+     uma linha legível sem cobrir mira/botões; no paisagem baixo
+     encolhe junto do nome (regras abaixo) */
+  #weaponRole{font-size:10.5px;font-weight:700;color:#bae6fd;
+    letter-spacing:.02em;margin-top:2px;white-space:nowrap;
+    text-shadow:0 1px 3px #000}
+  #ammoRow{display:flex;align-items:baseline;justify-content:flex-end;gap:6px}
+  #ammoNum{font-size:46px;font-weight:800;line-height:1;text-shadow:0 0 16px rgba(34,211,238,.6)}
+  #ammoNum.empty{color:#f87171;text-shadow:0 0 16px rgba(239,68,68,.8)}
+  #ammoReserve{font-size:19px;color:#94a3b8;font-weight:700}
+  #reloadHint{font-size:11px;font-weight:800;letter-spacing:.16em;color:#fbbf24;min-height:15px}
+  #weaponSlots{display:flex;gap:6px;justify-content:flex-end;margin-top:4px}
+  .wslot{font-size:10px;font-weight:800;letter-spacing:.08em;padding:3px 8px;border-radius:5px;
+    border:1px solid rgba(148,163,184,.4);color:#94a3b8}
+  .wslot.active{border-color:#22d3ee;color:#a5f3fc;background:rgba(34,211,238,.14);
+    box-shadow:0 0 10px rgba(34,211,238,.35)}
+
+
+  /* mira */
+  #crosshair{position:absolute;left:50%;top:50%;width:0;height:0}
+  .ch{position:absolute;background:var(--ch-color,#a5f3fc);
+    box-shadow:0 0 6px var(--ch-glow,rgba(34,211,238,.95)),0 0 2px #000;border-radius:2px}
+  #chT{width:2px;height:var(--ch-len,11px);left:-1px;bottom:7px}
+  #chB{width:2px;height:var(--ch-len,11px);left:-1px;top:7px}
+  #chL{height:2px;width:var(--ch-len,11px);top:-1px;right:7px}
+  #chR{height:2px;width:var(--ch-len,11px);top:-1px;left:7px}
+  /* prévia da mira nas configurações (mesmas variáveis do HUD) */
+  .chPreview{position:relative;height:54px;margin-top:2px;border-radius:8px;
+    background:radial-gradient(ellipse at center,rgba(30,41,59,.9),rgba(2,6,23,.95));
+    border:1px solid rgba(125,211,252,.25)}
+  .chPreview i{position:absolute;background:var(--ch-color,#a5f3fc);
+    box-shadow:0 0 6px var(--ch-glow,rgba(34,211,238,.95)),0 0 2px #000;border-radius:2px}
+  .chPreview .pvT{width:2px;height:var(--ch-len,11px);left:calc(50% - 1px);bottom:calc(50% + var(--ch-gap,7px))}
+  .chPreview .pvB{width:2px;height:var(--ch-len,11px);left:calc(50% - 1px);top:calc(50% + var(--ch-gap,7px))}
+  .chPreview .pvL{height:2px;width:var(--ch-len,11px);top:calc(50% - 1px);right:calc(50% + var(--ch-gap,7px))}
+  .chPreview .pvR{height:2px;width:var(--ch-len,11px);top:calc(50% - 1px);left:calc(50% + var(--ch-gap,7px))}
+  .chPreview .pvDot{width:3px;height:3px;left:calc(50% - 1.5px);top:calc(50% - 1.5px);
+    border-radius:50%;background:#fff}
+  .chColors button{padding:7px 0}
+  .chColors button::before{content:"";display:block;width:14px;height:14px;margin:0 auto;
+    border-radius:50%;background:var(--sw,#fff);box-shadow:0 0 6px var(--sw,#fff)}
+  /* números de dano flutuantes (pool reaproveitado) */
+  #dmgNums{position:fixed;inset:0;pointer-events:none;z-index:6;overflow:hidden}
+  .dmgNum{position:absolute;left:0;top:0;font-weight:900;font-size:17px;color:#fff;
+    text-shadow:0 0 7px rgba(34,211,238,.9),0 2px 2px #000;opacity:0;
+    will-change:transform,opacity}
+  .dmgNum.head{color:#fbbf24;font-size:21px;text-shadow:0 0 8px rgba(251,191,36,.95),0 2px 2px #000}
+  .dmgNum.kill{color:#f87171;font-size:23px;text-shadow:0 0 9px rgba(239,68,68,.95),0 2px 2px #000}
+  #chDot{width:3px;height:3px;left:-1.5px;top:-1.5px;border-radius:50%;background:#fff}
+  #hitmarker{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;opacity:0}
+  #hitmarker span{position:absolute;width:9px;height:2.5px;background:#fff;border-radius:2px;
+    box-shadow:0 0 7px rgba(255,255,255,.9)}
+  #hitmarker span:nth-child(1){left:0;top:4px;transform:rotate(45deg)}
+  #hitmarker span:nth-child(2){right:0;top:4px;transform:rotate(-45deg)}
+  #hitmarker span:nth-child(3){left:0;bottom:4px;transform:rotate(-45deg)}
+  #hitmarker span:nth-child(4){right:0;bottom:4px;transform:rotate(45deg)}
+  #hitmarker.kill span{background:#f87171;box-shadow:0 0 9px rgba(239,68,68,.95)}
+  #hitmarker.head span{background:#fbbf24;box-shadow:0 0 9px rgba(251,191,36,.95)}
+
+  #banner{position:absolute;left:0;right:0;top:21%;text-align:center;opacity:0;transform:scale(.92);
+    transition:opacity .3s,transform .3s;pointer-events:none}
+  #banner.on{opacity:1;transform:scale(1)}
+  #bannerTitle{font-size:clamp(30px,6.5vw,58px);font-weight:900;letter-spacing:.14em;
+    color:#fff;text-shadow:0 0 26px rgba(232,121,249,.85),0 0 60px rgba(34,211,238,.6),0 3px 0 rgba(0,0,0,.45)}
+  #bannerSub{font-size:clamp(12px,2.4vw,17px);font-weight:700;letter-spacing:.3em;color:#a5f3fc;
+    text-shadow:0 0 14px rgba(34,211,238,.8);margin-top:2px}
+  #feed{position:absolute;right:16px;top:238px;text-align:right;display:flex;flex-direction:column;gap:3px;align-items:flex-end}
+  .feedItem{font-size:12.5px;font-weight:700;color:#e0f2fe;background:rgba(5,12,26,.55);
+    padding:3px 10px;border-radius:6px;border-right:3px solid #22d3ee;animation:feedIn .18s ease-out}
+  .feedItem b{color:#fde68a}
+  @keyframes feedIn{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
+
+  #dmgVin{position:fixed;inset:0;pointer-events:none;z-index:6;opacity:0;
+    background:radial-gradient(ellipse at center,transparent 42%,rgba(220,38,38,.55) 100%)}
+  #healVin{position:fixed;inset:0;pointer-events:none;z-index:6;opacity:0;
+    background:radial-gradient(ellipse at center,transparent 55%,rgba(34,197,94,.4) 100%)}
+  #lowHp{position:fixed;inset:0;pointer-events:none;z-index:6;opacity:0;
+    background:radial-gradient(ellipse at center,transparent 48%,rgba(185,28,28,.6) 100%)}
+  #lowHp.on{animation:lowPulse 1s infinite}
+  @keyframes lowPulse{0%,100%{opacity:.25}50%{opacity:.75}}
+  #dmgDir{position:fixed;left:50%;top:50%;width:190px;height:190px;margin:-95px 0 0 -95px;
+    pointer-events:none;z-index:6;opacity:0}
+  #dmgDir i{position:absolute;left:50%;top:0;width:74px;height:26px;margin-left:-37px;display:block;
+    background:radial-gradient(ellipse at 50% 100%,rgba(239,68,68,.95),transparent 70%);
+    border-radius:50%}
+
+  /* ---------- overlays ---------- */
+  .overlay{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;
+    padding:14px;background:radial-gradient(ellipse at 50% 38%,rgba(10,20,48,.42),rgba(2,4,12,.78) 78%)}
+  .overlay.hidden{display:none}
+  .panel{width:min(640px,100%);max-height:calc(100dvh - 24px);overflow-y:auto;text-align:center;
+    touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;
+    background:linear-gradient(165deg,rgba(10,22,46,.92),rgba(5,9,24,.94));
+    border:1px solid rgba(56,224,255,.45);border-radius:18px;padding:26px 28px 24px;
+    box-shadow:0 0 44px rgba(34,211,238,.22),0 24px 60px rgba(0,0,0,.6),inset 0 0 60px rgba(34,211,238,.05)}
+  .kicker{font-size:11px;font-weight:800;letter-spacing:.42em;color:#f0abfc;
+    text-shadow:0 0 12px rgba(232,121,249,.8)}
+  h1.title{margin:6px 0 0;font-size:clamp(38px,8.5vw,64px);font-weight:900;letter-spacing:.06em;line-height:.98;
+    background:linear-gradient(180deg,#fff 8%,#a5f3fc 42%,#22d3ee 62%,#e879f9 105%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    filter:drop-shadow(0 0 20px rgba(34,211,238,.45))}
+  .subtitle{margin:8px 0 0;font-size:clamp(13px,2.6vw,16px);color:#bcd9f2;line-height:1.5}
+  .subtitle b{color:#fde68a}
+  .menuPreviewLabel{margin:10px auto 0;width:fit-content;max-width:100%;
+    padding:5px 12px;border:1px solid rgba(56,224,255,.4);border-radius:999px;
+    background:rgba(8,47,73,.55);color:#a5f3fc;font-size:11px;font-weight:900;
+    letter-spacing:.14em;text-shadow:0 1px 3px #000}
+  .howto{display:grid;grid-template-columns:1fr 1fr;gap:7px 18px;margin:18px auto 4px;max-width:520px;
+    text-align:left;font-size:13px;color:#a9c6de;line-height:1.45}
+  .howto b{color:#e0f2fe}
+  /* ajuda de controles (v1.1.8): recolhível dentro do painel do
+     menu/pausa — nunca sobre o HUD de combate */
+  .controlsHelp{margin:14px auto 0;max-width:560px;text-align:left;
+    background:rgba(8,20,40,.55);border:1px solid rgba(56,224,255,.25);
+    border-radius:13px;padding:10px 16px}
+  .controlsHelp summary{cursor:pointer;list-style:none;text-align:center;
+    font-size:11px;font-weight:900;letter-spacing:.3em;color:#7dd3fc}
+  .controlsHelp summary::-webkit-details-marker{display:none}
+  .controlsGrid{display:grid;grid-template-columns:1fr 1fr;gap:7px 18px;
+    margin-top:11px;font-size:12.5px;color:#a9c6de;line-height:1.45}
+  .controlsGrid b{color:#e0f2fe}
+  @media (max-width:640px){.controlsGrid{font-size:11.5px;gap:5px 12px}}
+  kbd{display:inline-block;min-width:21px;text-align:center;padding:1px 6px;border-radius:5px;
+    background:#12263f;border:1px solid #2b4a6b;border-bottom-width:3px;color:#e0f2fe;
+    font-family:ui-monospace,Consolas,monospace;font-size:11.5px;font-weight:700}
+  .optRow{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;margin-top:18px}
+  .optLbl{font-size:10.5px;font-weight:800;letter-spacing:.22em;color:#7dd3fc}
+  .seg{display:flex;border:1px solid rgba(56,224,255,.4);border-radius:10px;overflow:hidden}
+  .seg button{appearance:none;border:0;background:rgba(10,25,48,.7);color:#9fc3de;cursor:pointer;
+    font:700 13px inherit;padding:10px 15px;min-height:42px}
+  .seg button.active{background:linear-gradient(180deg,#0e7490,#155e75);color:#ecfeff;
+    box-shadow:inset 0 0 14px rgba(34,211,238,.5)}
+  .btn{appearance:none;cursor:pointer;border-radius:13px;font-family:inherit;font-weight:900;
+    letter-spacing:.1em;transition:transform .08s,box-shadow .15s,filter .15s}
+  .btn:active{transform:scale(.965)}
+  .btnPlay{margin-top:20px;font-size:clamp(19px,4.5vw,24px);padding:16px 54px;color:#04121f;border:0;
+    background:linear-gradient(180deg,#a5f3fc,#22d3ee 55%,#0891b2);
+    box-shadow:0 0 34px rgba(34,211,238,.55),0 8px 24px rgba(0,0,0,.5)}
+  .btnPlay:hover{filter:brightness(1.12)}
+  .btnGhost{font-size:14px;padding:12px 22px;color:#bae6fd;background:rgba(12,30,56,.75);
+    border:1px solid rgba(56,224,255,.45)}
+  .btnGhost:hover{background:rgba(16,42,78,.9)}
+  .bestLine{margin-top:14px;font-size:12.5px;color:#8fb8d8;letter-spacing:.06em}
+  .bestLine b{color:#fde68a}
+  /* modo de jogo + ranking da sobrevivencia (v1.1.3) */
+  #modeSeg{flex:1 1 300px;max-width:560px}
+  #modeSeg button{flex:1;padding:10px 8px;line-height:1.25}
+  .modeDesc{margin:9px auto 0;max-width:520px;font-size:12.5px;color:#9fc3de;line-height:1.45}
+  .modeDesc b{color:#fde68a}
+  .rankBox{margin:12px auto 0;max-width:520px;text-align:left;
+    background:rgba(10,25,48,.65);border:1px solid rgba(163,230,53,.35);
+    border-radius:11px;padding:10px 12px}
+  .rankBox[hidden]{display:none}
+  .rankHead{font-size:10.5px;font-weight:800;letter-spacing:.18em;color:#bef264;margin-bottom:6px}
+  .rankRow{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;
+    font-size:12.5px;color:#c7e3f7;padding:4px 6px;border-top:1px solid rgba(56,224,255,.14)}
+  .rankRow:first-child{border-top:0}
+  .rankRow.me{background:rgba(251,191,36,.16);color:#fde68a;font-weight:800;border-radius:6px}
+  .rankEmpty{font-size:12.5px;color:#8fb8d8;line-height:1.45}
+  /* modo história (v1.3.1, item 49): capítulos desbloqueados no
+     menu e interlúdio do técnico entre capítulos; empilha no
+     celular sem rolagem lateral */
+  .storyBox{margin:12px auto 0;max-width:520px;text-align:left;
+    background:rgba(20,16,48,.68);border:1px solid rgba(167,139,250,.45);
+    border-radius:11px;padding:10px 12px}
+  .storyBox[hidden]{display:none}
+  .storyHead{font-size:10.5px;font-weight:800;letter-spacing:.18em;
+    color:#c4b5fd;margin-bottom:6px}
+  .storyProgress{font-size:12.5px;color:#ddd6fe;line-height:1.5}
+  .storyChapters{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+  .storyChapterBtn{appearance:none;cursor:pointer;font-family:inherit;
+    flex:1 1 86px;min-height:44px;border-radius:9px;padding:7px 6px;
+    font-size:11.5px;font-weight:900;line-height:1.3;color:#c7e3f7;
+    background:rgba(10,25,48,.78);border:1px solid rgba(167,139,250,.4)}
+  .storyChapterBtn small{display:block;font-size:9.5px;font-weight:700;
+    color:#a5b4fc;letter-spacing:.04em}
+  .storyChapterBtn.active{color:#ecfeff;border-color:#a78bfa;
+    background:linear-gradient(180deg,#5b21b6,#3b1470);
+    box-shadow:inset 0 0 14px rgba(167,139,250,.55)}
+  .storyChapterBtn:disabled{opacity:.42;cursor:not-allowed}
+  .storyResetBtn{margin-top:9px}
+  .storyText{margin:14px auto 0;max-width:520px;text-align:left;
+    font-size:15px;line-height:1.65;color:#e0e7ff;
+    background:rgba(20,16,48,.62);border:1px solid rgba(167,139,250,.4);
+    border-radius:12px;padding:13px 15px}
+  .storyObjective{margin:11px auto 0;max-width:520px;text-align:left;
+    font-size:13px;line-height:1.55;color:#cfe8fa;
+    background:rgba(8,20,40,.6);border:1px solid rgba(56,224,255,.28);
+    border-radius:11px;padding:10px 12px}
+  .storyObjective b{color:#fde68a}
+  @media (max-width:640px){
+    #modeSeg button{font-size:11.5px;padding:9px 4px}
+    .storyChapterBtn{flex-basis:30%}
+  }
+  /* dica contextual + precisão por arma (v1.2.3, itens 32 e 33) */
+  .overTip{margin:12px auto 0;max-width:520px;text-align:left;font-size:13px;
+    line-height:1.5;color:#fde68a;background:rgba(48,32,8,.55);
+    border:1px solid rgba(251,191,36,.4);border-radius:11px;padding:10px 12px}
+  .overTip b{color:#fff7d6}
+  .profileGrid{margin-top:11px;text-align:left}
+  /* conquistas + perfil (v1.2.7, item 40): nome do ranking editável,
+     grade de conquistas (bloqueadas visíveis, com progresso) e toast
+     discreto no canto inferior esquerdo, acima do bloco de
+     habilidades e longe da mira/radar/botões de toque */
+  .profileNameRow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;
+    margin-top:11px;text-align:left}
+  .profileNameRow label{font-size:12px;font-weight:800;color:#bcd9f2}
+  .nameInput{flex:1 1 150px;min-width:0;appearance:none;border-radius:9px;
+    padding:9px 11px;font:800 14px inherit;letter-spacing:.08em;
+    text-transform:uppercase;color:#ecfeff;background:rgba(10,25,48,.85);
+    border:1px solid rgba(56,224,255,.45);user-select:text;
+    -webkit-user-select:text;touch-action:auto}
+  .nameInput:focus{outline:2px solid rgba(34,211,238,.75);outline-offset:1px}
+  .profileNote{margin-top:6px;font-size:11.5px;line-height:1.45;color:#8fb8d8;
+    text-align:left}
+  .achHead{margin:14px 0 7px;font-size:10.5px;font-weight:900;
+    letter-spacing:.22em;color:#fde68a;text-align:left}
+  .achGrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;text-align:left}
+  .achItem{display:flex;gap:8px;align-items:flex-start;border-radius:10px;
+    padding:8px 9px;background:rgba(10,25,48,.55);
+    border:1px solid rgba(56,224,255,.2)}
+  .achItem.unlocked{border-color:rgba(251,191,36,.55);
+    background:rgba(48,36,8,.5)}
+  .achItem.locked{opacity:.62}
+  .achIcon{font-size:19px;line-height:1.15;flex:0 0 auto}
+  .achItem.locked .achIcon{filter:grayscale(1)}
+  .achName{font-size:12px;font-weight:900;color:#e8f4ff;line-height:1.25}
+  .achDesc{font-size:11px;color:#9fc3de;line-height:1.35;margin-top:1px}
+  .achProg{font-size:10.5px;font-weight:800;color:#fde68a;margin-top:2px}
+  .achItem.locked .achProg{color:#8fb8d8}
+  @media (max-width:520px){.achGrid{grid-template-columns:1fr}}
+  #achToast{position:fixed;left:14px;z-index:25;pointer-events:none;
+    bottom:calc(122px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:min(330px,calc(100vw - 28px));opacity:0;transform:translateY(8px);
+    transition:opacity .25s,transform .25s}
+  #achToast.on{opacity:1;transform:none}
+  body.touch #achToast{bottom:calc(252px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  @media (orientation:landscape){
+    body.touch #achToast{bottom:calc(176px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  }
+  #achToast .achToastCard{display:flex;gap:10px;align-items:center;
+    background:linear-gradient(160deg,rgba(48,36,8,.92),rgba(10,18,36,.92));
+    border:1px solid rgba(251,191,36,.65);border-radius:12px;
+    padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
+  #achToast .achToastKicker{font-size:9.5px;font-weight:900;
+    letter-spacing:.26em;color:#fde68a}
+  #achToast .achToastName{font-size:14px;font-weight:900;color:#fff}
+  #achToast .achToastDesc{font-size:11.5px;color:#c7e3f7;line-height:1.35}
+  @media (prefers-reduced-motion:reduce){
+    #achToast{transition:none;transform:none}
+  }
+  /* indicador de controle (v1.2.7, item 41): menu e pausa */
+  .padStatus{margin:10px auto 0;max-width:520px;font-size:12px;
+    font-weight:700;color:#8fb8d8;line-height:1.45}
+  .padStatus.on{color:#86efac}
+  .rankName{color:#fde68a;font-weight:900;letter-spacing:.05em}
+  h2.panelTitle{margin:2px 0 4px;font-size:clamp(30px,7vw,44px);font-weight:900;letter-spacing:.1em;color:#fff;
+    text-shadow:0 0 24px rgba(232,121,249,.75)}
+  .statsGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0 4px}
+  .stat{background:rgba(10,25,48,.65);border:1px solid rgba(56,224,255,.28);border-radius:11px;padding:11px 4px}
+  .stat .v{font-size:25px;font-weight:800;color:#fde68a;line-height:1.05}
+  .stat .k{font-size:9.5px;font-weight:800;letter-spacing:.2em;color:#7dd3fc;margin-top:3px}
+  .btnCol{display:flex;flex-direction:column;gap:10px;align-items:center;margin-top:18px}
+  .btnCol .btn{min-width:min(320px,86%)}
+
+  /* ---------- controles touch ---------- */
+  #touchUI{position:fixed;inset:0;z-index:10;pointer-events:none;display:none}
+  body.touch #touchUI.playing{display:block}
+  #joyBase{position:absolute;left:20px;bottom:calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:132px;height:132px;border-radius:50%;pointer-events:auto;
+    border:2px solid rgba(125,211,252,.45);background:radial-gradient(circle,rgba(14,40,70,.35),rgba(6,18,38,.55));
+    box-shadow:0 0 22px rgba(34,211,238,.2)}
+  #joyKnob{position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;
+    background:radial-gradient(circle at 35% 30%,#bae6fd,#0284c7 70%);
+    border:2px solid rgba(224,242,254,.8);box-shadow:0 4px 16px rgba(0,0,0,.55),0 0 16px rgba(34,211,238,.5)}
+  .tbtn{position:absolute;pointer-events:auto;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    flex-direction:column;color:#e0f2fe;font-weight:900;border:2px solid rgba(125,211,252,.55);
+    background:radial-gradient(circle at 35% 30%,rgba(30,80,130,.75),rgba(7,22,44,.82));
+    box-shadow:0 4px 16px rgba(0,0,0,.5),0 0 14px rgba(34,211,238,.22);touch-action:none}
+  .tbtn small{font-size:8.5px;letter-spacing:.14em;color:#7dd3fc;font-weight:800}
+  .tbtn.pressed{filter:brightness(1.65);transform:scale(.94)}
+  #btnFire{right:20px;bottom:calc(30px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:96px;height:96px;font-size:30px;border-color:rgba(248,113,113,.75);
+    background:radial-gradient(circle at 35% 30%,rgba(153,27,27,.8),rgba(60,8,16,.88));
+    box-shadow:0 4px 18px rgba(0,0,0,.55),0 0 20px rgba(239,68,68,.4)}
+  #btnFire small{color:#fca5a5}
+  #btnJump{right:116px;bottom:calc(24px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:58px;height:58px;font-size:20px}
+  /* dash (v1.1.0): botão próprio à esquerda do PULAR em telas
+     largas/paisagem; no retrato estreito essa vaga é da granada
+     (left:158px), então ele vai pra coluna direita, abaixo da
+     pausa e acima da placa de munição (media query abaixo) */
+  #btnDash{right:176px;bottom:calc(24px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:58px;height:58px;font-size:20px;border-color:rgba(125,211,252,.8)}
+  #btnDash.cooling{opacity:.42;filter:grayscale(.55)}
+  /* corpo a corpo (v1.1.1): acima do dash em paisagem; no retrato
+     vai pra coluna direita abaixo do dash, sem cobrir a munição */
+  #btnMelee{right:176px;bottom:calc(90px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:58px;height:58px;font-size:20px;border-color:rgba(251,191,36,.8)}
+  @media (max-width:640px) and (orientation:portrait){
+    #btnMelee{right:14px;bottom:auto;
+      top:calc(358px + env(safe-area-inset-top,0px))}
+  }
+  @media (max-width:640px) and (orientation:portrait){
+    #btnDash{right:14px;bottom:auto;
+      top:calc(292px + env(safe-area-inset-top,0px))}
+  }
+  #btnReload{right:34px;bottom:calc(142px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:60px;height:60px;font-size:21px}
+  #btnSwap{right:112px;bottom:calc(104px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:60px;height:60px;font-size:20px}
+  #btnAim{left:14px;bottom:calc(258px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:54px;height:54px;font-size:18px}
+  #btnAim.pressed{border-color:#fbbf24;color:#fde68a}
+  #btnPauseT{right:14px;top:calc(232px + env(safe-area-inset-top,0px));width:48px;height:48px;font-size:17px}
+  #btnGrenade{left:158px;bottom:calc(26px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:56px;height:56px;font-size:20px;border-color:rgba(251,191,36,.7)}
+  #btnAbility{left:158px;bottom:calc(92px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:56px;height:56px;font-size:20px;border-color:rgba(240,171,252,.75)}
+  #btnInteract{left:50%;margin-left:-31px;bottom:calc(150px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:62px;height:62px;font-size:20px;display:none}
+  body.touch #btnInteract.show{display:flex}
+  /* controles personalizáveis (v1.3.0, item 46): tamanho e
+     opacidade dos botões via variáveis; edição arrasta e salva
+     posição em % (inline), acima dos painéis */
+  #touchUI{--touch-scale:1;--touch-opacity:1}
+  #touchUI .tbtn,#touchUI #joyBase{opacity:var(--touch-opacity);
+    transform:scale(var(--touch-scale))}
+  #touchUI .tbtn.pressed{transform:scale(calc(var(--touch-scale)*.94))}
+  #touchUI #btnDash.cooling{opacity:calc(var(--touch-opacity)*.42)}
+  #touchEditBar{position:fixed;left:50%;transform:translateX(-50%);
+    top:calc(10px + env(safe-area-inset-top,0px));z-index:40;
+    display:none;align-items:center;gap:10px;max-width:96vw;
+    background:rgba(6,18,38,.94);border:1px solid rgba(251,191,36,.6);
+    border-radius:12px;padding:10px 14px;font-size:13px;font-weight:700;
+    color:#fde68a;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+  body.touchEdit #touchEditBar{display:flex}
+  body.touchEdit #touchUI{display:block;z-index:35}
+  body.touchEdit .overlay{visibility:hidden}
+  body.touchEdit #btnInteract{display:flex}
+  body.touchEdit #touchUI .tbtn,body.touchEdit #joyBase{
+    outline:2px dashed rgba(251,191,36,.85);outline-offset:2px;
+    opacity:1;touch-action:none}
+  .keyBindGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));
+    gap:6px;margin-top:6px}
+  .keyBindBtn{display:flex;justify-content:space-between;align-items:center;
+    gap:8px;width:100%;text-align:left}
+  .keyBindBtn kbd{flex:0 0 auto}
+  .keyBindBtn.capturing{border-color:#fbbf24;color:#fde68a;
+    animation:turboPulse .7s infinite alternate}
+  .weaponSensSeg{flex-wrap:wrap}
+  .weaponSensSeg button{flex:1 1 30%;padding:7px 4px}
+  body.touch #hudAmmo{right:14px;bottom:calc(216px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  body.touch #ammoNum{font-size:34px}
+  body.touch #feed{display:none}
+
+  #errBox{position:fixed;left:12px;right:12px;bottom:12px;z-index:60;display:none;
+    background:rgba(80,10,10,.94);border:1px solid #f87171;border-radius:10px;color:#fecaca;
+    padding:12px 14px;font-size:13px;line-height:1.5}
+  @media (max-width:640px){
+    #hudHealth{min-width:188px;padding:6px 10px;gap:8px}
+    #techPortrait{width:42px;height:42px;border-radius:8px}
+    #hpNum{font-size:25px}
+    #hudScore{min-width:104px;padding:6px 10px}
+    #scoreNum{font-size:20px}
+    #radar{width:84px;height:84px;top:calc(146px + env(safe-area-inset-top,0px))}
+    #btnPauseT{top:calc(240px + env(safe-area-inset-top,0px))}
+    #hudWave{padding:5px 12px;top:calc(84px + env(safe-area-inset-top,0px))}
+    #waveNum{font-size:16px}
+    #enemiesLeft{font-size:9.5px}
+    .howto{grid-template-columns:1fr 1fr;font-size:11.5px;gap:5px 12px}
+    .panel{padding:20px 16px 18px}
+    .statsGrid{grid-template-columns:repeat(2,1fr)}
+    #feed{top:246px}
+    #diagOv{top:calc(76px + env(safe-area-inset-top,0px));font-size:10px;padding:6px 8px}
+  }
+  @media (max-width:640px) and (orientation:portrait){
+    /* retrato: abaixo de missão/chefão, sem cobrir a placa da onda */
+    #diagOv{left:14px;top:calc(258px + env(safe-area-inset-top,0px))}
+  }
+  /* ---------- HUD extra: missão, chefão, habilidade ---------- */
+  #hudMission{position:absolute;top:calc(86px + env(safe-area-inset-top,0px));left:50%;
+    transform:translateX(-50%);text-align:center;padding:5px 16px;max-width:min(92vw,560px);
+    background:linear-gradient(160deg,rgba(8,18,36,.88),rgba(5,10,24,.74))}
+  #missionTitle{font-size:11px;font-weight:900;letter-spacing:.2em;color:#fde68a;text-shadow:0 1px 3px #000}
+  #missionDesc{font-size:12.5px;color:#e2f2ff;font-weight:700;margin-top:1px;line-height:1.3;
+    text-shadow:0 1px 3px #000;text-wrap:balance}
+  #bossBarWrap{position:absolute;top:calc(150px + env(safe-area-inset-top,0px));left:50%;
+    transform:translateX(-50%);width:min(640px,88vw);display:none;text-align:center}
+  #bossName{font-size:15px;font-weight:900;letter-spacing:.28em;color:#fca5a5;
+    text-shadow:0 0 16px rgba(239,68,68,.9)}
+  #bossBarOuter{height:15px;margin-top:4px;background:rgba(20,4,10,.75);
+    border:1px solid rgba(248,113,113,.7);border-radius:8px;overflow:hidden;
+    box-shadow:0 0 20px rgba(239,68,68,.35)}
+  #bossBar{height:100%;width:100%;background:linear-gradient(90deg,#7f1d1d,#ef4444,#fca5a5);
+    transition:width .15s ease-out}
+  /* correção v1.1.8: um único bloco coeso de habilidades no canto
+     inferior esquerdo — café, granadas e dash em linhas alinhadas
+     na mesma grade (rótulo | barra/pips | valor), ancorado no
+     canto. Antes o painel de ajuda de controles morava embaixo
+     dele e sobrepunha a linha do DASH; a ajuda saiu do HUD de
+     combate (fica no menu/pausa, recolhível). */
+  #hudAbility{position:absolute;left:14px;bottom:calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:302px;padding:9px 14px 10px}
+  #hudAbility .abHead{display:flex;justify-content:space-between;align-items:baseline;
+    font-size:9.5px;font-weight:900;letter-spacing:.3em;color:#7dd3fc;margin-bottom:5px}
+  #hudAbility .abHead .abHelp{letter-spacing:.1em;color:#5b7d99;font-size:9px}
+  .abRow{display:grid;grid-template-columns:118px 1fr 54px;align-items:center;
+    gap:10px;min-height:21px}
+  .abRow+.abRow{margin-top:5px;padding-top:5px;
+    border-top:1px solid rgba(125,211,252,.14)}
+  .abLbl{font-size:11px;font-weight:900;letter-spacing:.07em;color:#cfe8fa;white-space:nowrap}
+  .abLbl .key{display:inline-block;margin-left:5px;padding:0 5px;border-radius:4px;
+    background:#12263f;border:1px solid #2b4a6b;color:#8fb8d8;
+    font-size:9px;letter-spacing:.04em;vertical-align:1px}
+  .abVal{font-size:12px;font-weight:900;color:#fde68a;text-align:right;white-space:nowrap}
+  #abilityBarWrap{height:9px;background:rgba(255,255,255,.09);
+    border:1px solid rgba(125,211,252,.35);border-radius:5px;overflow:hidden}
+  #abilityBar{height:100%;width:0%;background:linear-gradient(90deg,#155e75,#22d3ee,#f0abfc);
+    transition:width .15s}
+  #abilityBar.ready{animation:turboPulse .45s infinite alternate}
+  #grenadePips{color:#fbbf24;font-size:12px;letter-spacing:3px;white-space:nowrap;overflow:hidden}
+  /* indicador de cooldown do dash (v1.1.0), na mesma grade */
+  #dashBarWrap{height:7px;background:rgba(255,255,255,.09);
+    border:1px solid rgba(125,211,252,.35);border-radius:3px;overflow:hidden}
+  #dashBar{height:100%;width:100%;background:linear-gradient(90deg,#0369a1,#38bdf8,#a5f3fc);
+    transition:width .12s linear}
+  #dashBar.ready{animation:turboPulse .45s infinite alternate}
+  #interactPrompt{position:absolute;left:50%;bottom:24%;transform:translateX(-50%);
+    padding:8px 18px;font-size:14px;font-weight:800;color:#ecfeff;display:none;text-align:center}
+  #slowVin{position:fixed;inset:0;pointer-events:none;z-index:6;opacity:0;transition:opacity .25s;
+    background:radial-gradient(ellipse at center,transparent 38%,rgba(34,211,238,.42) 100%)}
+  /* vinheta/aberração contextual (v1.4.6): só entrada do chefão
+     e elevador, nunca permanente; bordas ciano/magenta simulam
+     a aberração cromática sem passe de pós extra */
+  #fxVin{position:fixed;inset:0;pointer-events:none;z-index:6;opacity:0;
+    transition:opacity .18s ease-out;
+    background:radial-gradient(ellipse at center,transparent 40%,rgba(2,6,18,.72) 100%);
+    box-shadow:inset 18px 0 42px -18px rgba(34,211,238,.55),
+      inset -18px 0 42px -18px rgba(240,77,255,.55)}
+  #scopeOv{position:fixed;inset:0;pointer-events:none;z-index:7;display:none;
+    background:radial-gradient(circle at center,rgba(8,18,30,.08) 0,rgba(8,18,30,.08) 35vmin,rgba(0,0,0,.84) 38vmin)}
+  #scopeOv:before,#scopeOv:after{content:"";position:absolute;background:rgba(165,243,252,.75)}
+  #scopeOv:before{left:50%;top:0;width:1.5px;height:100%}
+  #scopeOv:after{top:50%;left:0;height:1.5px;width:100%}
+  /* touch retrato: bloco acima do joystick (topo dele em 158px) e
+     abaixo do botão MIRA (bottom:258px), sem encostar em nenhum */
+  body.touch #hudAbility{bottom:calc(166px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:196px;padding:7px 10px 8px}
+  body.touch #hudAbility .abHead{display:none}
+  body.touch .abRow{grid-template-columns:88px 1fr 40px;gap:7px;min-height:19px}
+  body.touch .abRow+.abRow{margin-top:4px;padding-top:4px}
+  body.touch .abLbl{font-size:8.5px;letter-spacing:.04em}
+  body.touch .abLbl .key{display:none}
+  body.touch .abVal{font-size:10.5px}
+  body.touch #grenadePips{font-size:10px;letter-spacing:2px}
+  /* touch paisagem: ao lado do joystick, na faixa de baixo livre
+     entre os botões de granada/habilidade e os da direita */
+  @media (orientation:landscape){
+    body.touch #hudAbility{left:224px;
+      bottom:calc(14px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  }
+  /* touch retrato alto: munição sobe pra não encostar no bloco
+     (em retrato curto ela fica onde estava, sem colidir com os
+     botões de dash/chave da coluna direita) */
+  @media (max-width:640px) and (orientation:portrait) and (min-height:700px){
+    body.touch #hudAmmo{bottom:calc(262px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  }
+  body.touch #weaponSlots{flex-wrap:wrap;max-width:198px}
+  body.touch .wslot{font-size:8.5px;padding:2px 5px}
+  body.touch #hudMission{top:calc(150px + env(safe-area-inset-top,0px));
+    left:14px;transform:none;max-width:calc(100vw - 152px);text-align:left}
+  body.touch #bossBarWrap{top:calc(212px + env(safe-area-inset-top,0px))}
+
+  /* ---------- configurações ---------- */
+  .settings{margin:16px auto 2px;max-width:560px;text-align:left;
+    background:rgba(8,20,40,.55);border:1px solid rgba(56,224,255,.25);
+    border-radius:13px;padding:13px 16px}
+  .settings h3{margin:0 0 10px;font-size:11px;font-weight:900;letter-spacing:.3em;color:#7dd3fc;text-align:center}
+  .setGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px 20px}
+  .setItem label{display:flex;justify-content:space-between;font-size:12px;font-weight:700;
+    color:#bcd9f2;margin-bottom:4px}
+  .setItem label b{color:#fde68a}
+  .setItem input[type=range]{width:100%;accent-color:#22d3ee;height:26px;margin:0}
+  .setItem .seg{width:100%}
+  .setItem .seg button{flex:1;padding:8px 4px;font-size:12px;min-height:38px}
+  .toggleBtn{width:100%;appearance:none;cursor:pointer;border-radius:9px;padding:9px 6px;
+    font:800 12.5px inherit;color:#9fc3de;background:rgba(10,25,48,.75);
+    border:1px solid rgba(56,224,255,.35);min-height:40px}
+  .toggleBtn.on{color:#ecfeff;background:linear-gradient(180deg,#0e7490,#155e75);
+    box-shadow:inset 0 0 14px rgba(34,211,238,.5)}
+  /* backup do progresso (v1.2.5, item 37): item largo nas
+     configurações do menu, dois botões lado a lado (empilham em
+     tela estreita) e linha de status com erro/sucesso legível */
+  .setItemWide{grid-column:1/-1}
+  .backupBtns{display:flex;gap:10px;flex-wrap:wrap}
+  .backupBtns .toggleBtn{flex:1 1 180px;width:auto}
+  .backupNote{margin-top:7px;font-size:11.5px;line-height:1.45;color:#8fb8d8}
+  .backupStatus{margin-top:7px;font-size:12px;font-weight:700;line-height:1.45;
+    color:#a5f3fc;min-height:17px}
+  .backupStatus.err{color:#fca5a5}
+  .backupStatus.ok{color:#86efac}
+  /* desafio assíncrono + replay (v1.3.2, item 50): caixa no
+     menu e no game over, meta no HUD e barra do fantasma */
+  #challengeLine{font-size:12px;font-weight:900;color:#fde68a;
+    min-height:15px;letter-spacing:.04em}
+  .challengeBox{text-align:left}
+  .challengeCode{width:100%;box-sizing:border-box;resize:vertical;
+    min-height:52px;border-radius:9px;padding:9px 10px;
+    font:700 11.5px ui-monospace,Menlo,Consolas,monospace;
+    color:#cffafe;background:rgba(4,18,32,.85);
+    border:1px solid rgba(56,224,255,.4);word-break:break-all}
+  .challengeCode:focus{outline:2px solid rgba(34,211,238,.75);
+    outline-offset:1px}
+  .challengeSummary{white-space:pre-wrap;margin-top:9px;
+    font-size:12px;line-height:1.55;color:#bcd9f2;
+    max-height:190px;overflow:auto}
+  .challengeSummary:empty{display:none}
+  .challengePending{margin-top:9px;padding:9px 11px;
+    border-radius:9px;font-size:12.5px;font-weight:800;
+    line-height:1.5;color:#fef3c7;
+    background:rgba(120,53,15,.45);
+    border:1px solid rgba(251,191,36,.55)}
+  .challengeBtns{display:flex;gap:10px;flex-wrap:wrap;margin-top:9px}
+  .challengeBtns .toggleBtn{flex:1 1 160px;width:auto}
+  .challengeBtns .toggleBtn:disabled{opacity:.42;cursor:not-allowed}
+  #replayBar{position:fixed;left:50%;transform:translateX(-50%);
+    bottom:calc(12px + max(env(safe-area-inset-bottom,0px),
+      var(--bottom-padding,0px)));
+    z-index:30;width:min(680px,calc(100vw - 20px));
+    box-sizing:border-box;padding:10px 12px;border-radius:14px;
+    background:rgba(4,18,32,.92);
+    border:1px solid rgba(34,211,238,.55);
+    box-shadow:0 12px 40px rgba(0,0,0,.55);color:#e8f4ff}
+  #replayBar[hidden]{display:none}
+  #replayTitle{font-size:12px;font-weight:900;letter-spacing:.08em;
+    color:#a5f3fc}
+  #replayCaption{min-height:19px;margin-top:2px;font-size:13.5px;
+    font-weight:800;color:#fef3c7}
+  #replayStats{font-size:11.5px;font-weight:700;color:#8fb8d8}
+  /* comparação de execuções (v1.4.1): linha enxuta no replay e
+     grade atual × anterior no game over, sem rolagem lateral */
+  #replayCompare{font-size:11.5px;font-weight:700;color:#bef264}
+  #replayCompare:empty{display:none}
+  .compareRow{display:grid;grid-template-columns:1fr auto auto;
+    gap:10px;font-size:12.5px;color:#c7e3f7;padding:4px 6px;
+    border-top:1px solid rgba(56,224,255,.14)}
+  .compareRow:first-child{border-top:0;color:#8fb8d8;
+    font-size:10.5px;font-weight:800;letter-spacing:.12em}
+  .compareRow .cmpNow{font-weight:800;color:#ecfeff;
+    text-align:right;white-space:nowrap}
+  .compareRow .cmpPrev{text-align:right;white-space:nowrap}
+  .compareRow .cmpDelta{font-weight:800}
+  .compareRow .cmpDelta.up{color:#bef264}
+  .compareRow .cmpDelta.down{color:#fca5a5}
+  .replayRow{display:flex;align-items:center;gap:9px;margin-top:7px}
+  .replayBtn{appearance:none;cursor:pointer;flex:0 0 auto;
+    min-width:46px;min-height:40px;border-radius:9px;
+    font:900 13px inherit;color:#ecfeff;
+    background:linear-gradient(180deg,#0e7490,#155e75);
+    border:1px solid rgba(56,224,255,.5)}
+  #replaySeek{flex:1 1 auto;min-width:0;accent-color:#22d3ee;
+    height:28px}
+  #replayTime{flex:0 0 auto;font-size:12px;font-weight:800;
+    color:#bcd9f2}
+
+  /* ---------- loja ---------- */
+  #shopGrid,#skinGrid,#upgradeGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0 4px;text-align:left}
+  /* upgrades de arma (v1.2.9): seletor das 6 armas + trilhas */
+  .upgradeWeapons{display:flex;flex-wrap:wrap;gap:7px;margin:10px 0 2px}
+  .upWeaponBtn{appearance:none;cursor:pointer;font-family:inherit;
+    font-size:11.5px;font-weight:900;letter-spacing:.06em;color:#9fc3de;
+    background:rgba(10,25,48,.75);border:1px solid rgba(56,224,255,.35);
+    border-radius:8px;padding:8px 11px;min-height:38px}
+  .upWeaponBtn.on{color:#ecfeff;background:linear-gradient(180deg,#0e7490,#155e75);
+    border-color:#22d3ee;box-shadow:inset 0 0 12px rgba(34,211,238,.5)}
+  .upWeaponBtn .upTotal{color:#fde68a}
+  .upWeaponBtn .upWeaponRole{display:block;margin-top:3px;
+    font-size:10px;font-weight:700;letter-spacing:.01em;
+    color:#bae6fd;line-height:1.3}
+  .upWeaponBtn.on .upWeaponRole{color:#e0f2fe}
+  .upgradeWeaponRole{margin-top:8px;font-size:12px;
+    font-weight:700;line-height:1.45;color:#e0f2fe;text-align:left;
+    background:rgba(8,20,40,.55);border:1px solid rgba(56,224,255,.25);
+    border-radius:9px;padding:8px 11px}
+  .shopItem .siPips{color:#fde68a;letter-spacing:.18em}
+  .shopItem.maxed{border-color:#fbbf24}
+  .upgradeNote{margin-top:8px;font-size:11.5px;line-height:1.45;color:#8fb8d8;text-align:left}
+  .skinHead{margin:18px 0 0;font-size:11px;font-weight:900;letter-spacing:.24em;color:#fde68a;text-align:left}
+  .shopItem.equipped{border-color:#fbbf24;box-shadow:inset 0 0 16px rgba(251,191,36,.28)}
+  .shopItem{appearance:none;cursor:pointer;font-family:inherit;text-align:left;border-radius:12px;
+    padding:12px 14px;color:#e8f4ff;background:linear-gradient(160deg,rgba(14,36,66,.9),rgba(7,16,34,.92));
+    border:1px solid rgba(56,224,255,.4);transition:filter .12s,transform .08s}
+  .shopItem:hover:not(:disabled){filter:brightness(1.25)}
+  .shopItem:active:not(:disabled){transform:scale(.97)}
+  .shopItem:disabled{opacity:.42;cursor:not-allowed}
+  .shopItem .siName{font-size:14.5px;font-weight:900;letter-spacing:.04em}
+  .shopItem .siDesc{font-size:12px;color:#a9c6de;margin-top:2px;line-height:1.4}
+  .shopItem .siCost{margin-top:7px;font-size:13px;font-weight:900;color:#fde68a}
+  .shopItem .siLvl{float:right;font-size:11px;font-weight:800;color:#7dd3fc}
+  #shopOv .btnCol{position:sticky;bottom:0;padding:12px 0 2px;
+    background:linear-gradient(180deg,rgba(5,9,24,0),rgba(5,9,24,.96) 34%)}
+  #shopPoints{font-size:17px;font-weight:900;color:#fde68a;letter-spacing:.06em}
+  @media (max-width:640px){
+    .setGrid{grid-template-columns:1fr 1fr;gap:8px 12px}
+    #shopGrid,#skinGrid,#upgradeGrid{grid-template-columns:1fr}
+    #hudAbility{width:min(288px,calc(100vw - 28px));padding:8px 11px 9px}
+    .abRow{grid-template-columns:106px 1fr 48px;gap:8px}
+    .abLbl{font-size:10px;letter-spacing:.04em}
+    #missionDesc{font-size:11px}
+  }
+  @media (max-width:640px){
+    .howto{display:none}
+    .settings{padding:10px 12px}
+    .setItem input[type=range]{height:22px}
+  }
+  @media (max-height:820px){
+    .howto{display:none}
+    h1.title{font-size:clamp(32px,7vw,46px)}
+    .subtitle{font-size:13px}
+    .panel{padding:18px 20px 16px}
+    .settings{margin-top:10px;padding:10px 13px}
+    .btnPlay{margin-top:14px;padding:14px 44px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    #turboTag.on,#lowHp.on,#techPortrait.low,#techPortrait.hurt{animation:none}
+  }
+
+  /* ---------- v1.2.1 (item 28): HUD sem sobreposição ----------
+     Paisagem baixa de celular (844×390, 800×360): painéis compactos,
+     lista de armas some (ficam nome, munição e aviso), radar menor
+     sob o placar e cada botão touch em vaga própria com respiro.
+     Retrato curto (360×640) ganha o mesmo tratamento; retrato alto
+     (390×844) só ajusta PULAR, elevador, chefão e diagnóstico. */
+  @media (max-width:640px) and (orientation:portrait){
+    #btnJump{right:118px}
+    #btnSwap{right:118px;width:56px;height:56px}
+    /* café ativo alonga a placa de vida: a onda desce */
+    #hud:has(#turboTag.on) #hudWave{top:calc(104px + env(safe-area-inset-top,0px))}
+    body.touch #btnInteract{left:76px;margin-left:0;width:56px;height:56px;
+      bottom:calc(270px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    body.touch #bossBarWrap{top:calc(238px + env(safe-area-inset-top,0px));
+      left:14px;transform:none;width:min(300px,calc(100vw - 156px))}
+    #diagOv{top:calc(282px + env(safe-area-inset-top,0px));white-space:pre}
+    body.touch .abRow{grid-template-columns:84px 1fr 44px}
+    body.touch .abVal{font-size:10px}
+  }
+  @media (max-width:640px) and (orientation:portrait) and (max-height:700px){
+    #hudHealth{left:10px;top:calc(8px + env(safe-area-inset-top,0px));
+      min-width:176px;padding:6px 10px;gap:8px}
+    #techPortrait{width:36px;height:36px;border-radius:8px}
+    #hudHealth .lbl{font-size:9px}
+    #hpNum{font-size:23px}
+    #hpBarWrap{height:7px;margin-top:4px}
+    #turboTag{font-size:9px;margin-top:3px}
+    #hudScore{right:10px;top:calc(8px + env(safe-area-inset-top,0px));
+      min-width:96px;padding:5px 10px}
+    #scoreNum{font-size:19px}
+    #comboNum{font-size:11px;min-height:13px}
+    #hudWave{top:calc(70px + env(safe-area-inset-top,0px));padding:4px 12px}
+    #waveNum{font-size:15px}
+    #enemiesLeft{font-size:9px}
+    body.touch #hudMission{top:calc(114px + env(safe-area-inset-top,0px));
+      left:10px;max-width:calc(100vw - 150px);padding:4px 10px}
+    /* café ativo alonga a placa de vida: onda e missão descem */
+    #hud:has(#turboTag.on) #hudWave{top:calc(92px + env(safe-area-inset-top,0px))}
+    #hud:has(#turboTag.on) #hudMission{top:calc(134px + env(safe-area-inset-top,0px))}
+    #missionTitle{font-size:10px}
+    #missionDesc{font-size:11px}
+    #radar{right:10px;top:calc(68px + env(safe-area-inset-top,0px));
+      width:72px;height:72px}
+    #btnPauseT{right:10px;top:calc(148px + env(safe-area-inset-top,0px));
+      width:44px;height:44px}
+    #btnDash{right:10px;top:calc(200px + env(safe-area-inset-top,0px));
+      width:52px;height:52px}
+    #btnMelee{right:10px;top:calc(260px + env(safe-area-inset-top,0px));
+      width:52px;height:52px}
+    body.touch #bossBarWrap{top:calc(202px + env(safe-area-inset-top,0px));
+      left:10px;width:min(200px,calc(100vw - 160px))}
+    #bossName{font-size:12px}
+    #bossBarOuter{height:11px}
+    #diagOv{left:10px;top:calc(242px + env(safe-area-inset-top,0px));
+      font-size:8.5px;line-height:1.35;padding:5px 8px}
+    body.touch #diagOv{left:10px;max-width:none}
+    body.touch #hudAbility{left:10px;width:176px;padding:6px 9px 7px;
+      bottom:calc(128px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    body.touch .abRow{grid-template-columns:74px 1fr 40px;gap:6px;min-height:18px}
+    body.touch .abLbl{font-size:8px}
+    body.touch .abVal{font-size:9px}
+    body.touch #hudAmmo{right:10px;padding:6px 12px;
+      bottom:calc(224px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #weaponSlots{display:none}
+    #weaponName{font-size:10px;letter-spacing:.14em;white-space:nowrap}
+    #weaponRole{font-size:9px;white-space:normal;max-width:190px;
+      margin-left:auto;line-height:1.25}
+    body.touch #ammoNum{font-size:28px}
+    #ammoReserve{font-size:15px}
+    #reloadHint{font-size:9px;letter-spacing:.06em;min-height:12px;white-space:nowrap}
+    #btnAim{left:10px;width:48px;height:48px;
+      bottom:calc(224px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    body.touch #btnInteract{left:70px;width:52px;height:52px;font-size:17px;
+      bottom:calc(226px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #joyBase{left:12px;width:112px;height:112px;
+      bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #joyKnob{width:48px;height:48px;margin:-24px 0 0 -24px}
+    #btnGrenade{left:132px;width:50px;height:50px;
+      bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #btnAbility{left:132px;width:50px;height:50px;
+      bottom:calc(70px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #btnFire{right:12px;width:84px;height:84px;font-size:26px;
+      bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #btnJump{right:106px;width:52px;height:52px;
+      bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #btnSwap{right:78px;width:52px;height:52px;
+      bottom:calc(100px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #btnReload{right:18px;width:52px;height:52px;
+      bottom:calc(100px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  }
+  @media (max-height:430px) and (orientation:landscape){
+    #hudHealth{left:10px;top:calc(8px + env(safe-area-inset-top,0px));
+      min-width:190px;padding:6px 10px;gap:8px}
+    #techPortrait{width:38px;height:38px;border-radius:8px}
+    #hudHealth .lbl{font-size:9px}
+    #hpNum{font-size:24px}
+    #hpBarWrap{height:7px;margin-top:4px}
+    #turboTag{font-size:9px;margin-top:3px}
+    #hudScore{right:10px;top:calc(8px + env(safe-area-inset-top,0px));
+      min-width:104px;padding:5px 10px}
+    #scoreLbl{font-size:9px}
+    #scoreNum{font-size:20px}
+    #comboNum{font-size:11px;min-height:13px}
+    #hudWave{top:calc(8px + env(safe-area-inset-top,0px));padding:4px 12px}
+    #waveNum{font-size:16px}
+    #enemiesLeft{font-size:9px}
+    #hudWave{max-width:44vw}
+    #waveNum{line-height:1.12}
+    #hudMission,body.touch #hudMission{top:calc(50px + env(safe-area-inset-top,0px));
+      left:50%;transform:translateX(-50%);max-width:46vw;padding:4px 12px;text-align:center}
+    .edgeMarker{width:32px;height:36px;margin:-18px 0 0 -16px}
+    .edgeMarker .edgeGlyph{width:23px;height:23px;font-size:13px}
+    .edgeMarker.boss .edgeGlyph{width:26px;height:26px;font-size:15px}
+    .edgeMarker .edgeDist{font-size:8.5px}
+    #missionTitle{font-size:10px}
+    #missionDesc{font-size:11px}
+    #bossBarWrap,body.touch #bossBarWrap{top:calc(94px + env(safe-area-inset-top,0px));
+      width:min(460px,44vw)}
+    #bossName{font-size:12px}
+    #bossBarOuter{height:11px}
+    #radar{right:10px;top:calc(68px + env(safe-area-inset-top,0px));
+      width:60px;height:60px}
+    #diagOv,body.touch #diagOv{left:10px;top:calc(142px + env(safe-area-inset-top,0px));
+      font-size:8px;line-height:1.3;padding:5px 8px;white-space:pre;max-width:none}
+    #feed{right:10px;top:136px}
+    .feedItem{font-size:11px;padding:2px 8px}
+    #feed .feedItem:nth-child(n+4){display:none}
+    #hudAmmo{right:10px;padding:6px 12px;
+      bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    body.touch #hudAmmo{right:10px;
+      bottom:calc(162px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #weaponSlots{display:none}
+    #weaponName{font-size:10px;letter-spacing:.14em;white-space:nowrap}
+    #weaponRole{font-size:9px;white-space:normal;max-width:210px;
+      margin-left:auto;line-height:1.25}
+    #ammoNum,body.touch #ammoNum{font-size:28px}
+    #ammoReserve{font-size:15px}
+    #reloadHint{font-size:9px;letter-spacing:.06em;min-height:12px;white-space:nowrap}
+    #hudAbility{left:10px;width:272px;padding:7px 12px 8px;
+      bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #hudAbility .abHead{margin-bottom:3px}
+    .abRow{grid-template-columns:104px 1fr 48px;gap:8px;min-height:18px}
+    .abRow+.abRow{margin-top:3px;padding-top:3px}
+    body.touch #hudAbility{left:190px;width:196px;padding:6px 10px 7px;
+      bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    body.touch .abRow{grid-template-columns:78px 1fr 42px;gap:6px;min-height:17px}
+    body.touch .abVal{font-size:9.5px}
+    body.touch .abRow+.abRow{margin-top:3px;padding-top:3px}
+    #btnAim{left:12px;bottom:auto;top:calc(92px + env(safe-area-inset-top,0px));
+      width:44px;height:44px;font-size:16px}
+    #btnPauseT{right:78px;top:calc(68px + env(safe-area-inset-top,0px));
+      width:44px;height:44px;font-size:15px}
+    #joyBase{left:12px;width:108px;height:108px;
+      bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #joyKnob{width:48px;height:48px;margin:-24px 0 0 -24px}
+    #btnGrenade{left:130px;width:50px;height:50px;
+      bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #btnAbility{left:130px;width:50px;height:50px;
+      bottom:calc(70px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #btnFire{right:12px;width:84px;height:84px;font-size:26px;
+      bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #btnJump{right:106px;width:52px;height:52px;
+      bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #btnDash{right:166px;width:52px;height:52px;
+      bottom:calc(12px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #btnMelee{right:166px;width:52px;height:52px;
+      bottom:calc(74px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #btnSwap{right:106px;width:52px;height:52px;
+      bottom:calc(74px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #btnReload{right:18px;width:48px;height:48px;
+      bottom:calc(102px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    #btnInteract{width:56px;height:56px;margin-left:-28px;
+      bottom:calc(148px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+    .panel{padding:14px 18px 12px}
+    h1.title{font-size:clamp(28px,6vw,40px)}
+    .subtitle{font-size:12.5px}
+    .settings{margin-top:8px;padding:8px 12px}
+    .btnPlay{margin-top:10px;padding:12px 40px}
+  }
+
+  /* ---------- v1.2.2 (itens 30 e 31): dificuldade + mini tutorial ----------
+     A dica fica no centro-baixo (PC) longe da mira (centro), do radar
+     (canto superior direito) e do bloco de habilidades (inferior
+     esquerdo); no retrato vai pra coluna esquerda, abaixo da missão,
+     e desce mais se a barra do chefão estiver visível. */
+  .difficultySeg{flex:1 1 300px;max-width:560px}
+  .difficultySeg button{flex:1;padding:10px 8px;line-height:1.25}
+  #tutorialTip{position:absolute;left:50%;transform:translateX(-50%);
+    bottom:calc(118px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    width:min(500px,calc(100vw - 360px));min-width:300px;
+    padding:10px 16px 12px;text-align:center;display:none;
+    border-color:rgba(251,191,36,.55);
+    box-shadow:0 0 22px rgba(251,191,36,.18),inset 0 0 22px rgba(251,191,36,.05)}
+  #tutorialTip.on{display:block}
+  #tutorialStep{font-size:9.5px;font-weight:900;letter-spacing:.3em;color:#fbbf24}
+  #tutorialText{margin-top:3px;font-size:15px;font-weight:700;color:#e0f2fe;line-height:1.35}
+  #tutorialText b{color:#fde68a}
+  #tutorialBarWrap{height:4px;margin-top:8px;border-radius:2px;
+    background:rgba(148,163,184,.25);overflow:hidden}
+  #tutorialBar{height:100%;width:0;background:#fbbf24;border-radius:2px}
+  /* pular (v1.4.0): clicável/tocável mesmo com HUD sem
+     pointer-events; no PC com Pointer Lock vale a tecla T */
+  #tutorialSkipBtn{pointer-events:auto;appearance:none;cursor:pointer;
+    margin-top:8px;font-family:inherit;font-size:10.5px;font-weight:900;
+    letter-spacing:.14em;color:#fde68a;background:rgba(69,26,3,.55);
+    border:1px solid rgba(251,191,36,.6);border-radius:7px;
+    padding:6px 14px;min-height:32px}
+  #tutorialSkipBtn:active{transform:scale(.97)}
+  #tutorialBtn.on{border-color:#fbbf24;color:#fde68a;
+    box-shadow:0 0 16px rgba(251,191,36,.28)}
+  body.touch #tutorialTip{width:min(460px,56vw)}
+  @media (max-height:430px) and (orientation:landscape){
+    #tutorialTip,body.touch #tutorialTip{
+      bottom:calc(84px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+      width:min(400px,42vw);min-width:0;padding:7px 12px 9px}
+    #tutorialText{font-size:13px}
+    #tutorialBarWrap{margin-top:6px}
+  }
+  @media (max-width:640px) and (orientation:portrait){
+    #tutorialTip,body.touch #tutorialTip{left:14px;transform:none;bottom:auto;
+      top:calc(340px + env(safe-area-inset-top,0px));
+      width:min(264px,calc(100vw - 152px));min-width:0;padding:8px 12px 10px}
+    #tutorialText{font-size:13px}
+  }
+  @media (max-width:640px) and (orientation:portrait) and (max-height:700px){
+    #tutorialTip,body.touch #tutorialTip{left:10px;
+      top:calc(162px + env(safe-area-inset-top,0px));
+      width:min(248px,calc(100vw - 150px))}
+    /* chefão na tela: a dica desce pra não cobrir a barra dele */
+    #hud:has(#bossBarWrap[style*="block"]) #tutorialTip{
+      top:calc(248px + env(safe-area-inset-top,0px))}
+  }
+
+  /* ---------- v1.2.4 (item 34): modo daltônico ----------
+     Preset azul/laranja/amarelo/roxo (base Okabe–Ito) só troca a
+     LEITURA dos sinais: vida cheia azul-céu, perigo laranja,
+     headshot amarelo, alvo marcado roxo-rosado. A cor de mira
+     escolhida continua salva em settings.chColor — o preset só
+     sobrepõe a exibição e desligar restaura tudo como estava. */
+  body.colorblind #hpBar{background:linear-gradient(90deg,#0072b2,#56b4e9,#eaf7ff)}
+  body.colorblind #hpBar.low{background:linear-gradient(90deg,#d55e00,#e69f00,#f0e442)}
+  body.colorblind #techPortrait.low{border-color:#e69f00;
+    box-shadow:0 0 14px rgba(230,159,0,.65)}
+  body.colorblind #enemiesLeft{color:#f0e442}
+  body.colorblind #missionTitle{color:#f0e442}
+  body.colorblind .edgeMarker{color:#fff}
+  body.colorblind .edgeMarker .edgeGlyph{background:rgba(32,14,2,.8);border-color:#e69f00}
+  body.colorblind .edgeMarker.boss .edgeGlyph{border-color:#d55e00;background:rgba(40,16,2,.86)}
+  body.colorblind .edgeMarker.pickup{color:#eaf7ff}
+  body.colorblind .edgeMarker.pickup .edgeGlyph{background:rgba(2,20,36,.8);border-color:#56b4e9}
+  body.colorblind #ammoNum.empty{color:#e69f00;
+    text-shadow:0 0 16px rgba(230,159,0,.85)}
+  body.colorblind #hitmarker.kill span{background:#e69f00;
+    box-shadow:0 0 9px rgba(230,159,0,.95)}
+  body.colorblind #hitmarker.head span{background:#f0e442;
+    box-shadow:0 0 9px rgba(240,228,66,.95)}
+  body.colorblind .dmgNum.head{color:#f0e442;
+    text-shadow:0 0 8px rgba(240,228,66,.95),0 2px 2px #000}
+  body.colorblind .dmgNum.kill{color:#e69f00;
+    text-shadow:0 0 9px rgba(230,159,0,.95),0 2px 2px #000}
+  body.colorblind #bossName{color:#f0e442;
+    text-shadow:0 0 16px rgba(230,159,0,.9)}
+  body.colorblind #bossBarOuter{background:rgba(24,12,2,.78);
+    border-color:rgba(230,159,0,.8);
+    box-shadow:0 0 20px rgba(230,159,0,.35)}
+  body.colorblind #bossBar{background:linear-gradient(90deg,#d55e00,#e69f00,#f0e442)}
+  body.colorblind #abilityBar{background:linear-gradient(90deg,#0072b2,#56b4e9,#cc79a7)}
+  body.colorblind #dashBar{background:linear-gradient(90deg,#0072b2,#56b4e9,#ffffff)}
+  body.colorblind #grenadePips{color:#f0e442}
+  body.colorblind .feedItem{border-right-color:#56b4e9}
+  body.colorblind .feedItem b{color:#f0e442}
+  body.colorblind #dmgVin{background:radial-gradient(ellipse at center,transparent 42%,rgba(213,94,0,.58) 100%)}
+  body.colorblind #lowHp{background:radial-gradient(ellipse at center,transparent 48%,rgba(213,94,0,.62) 100%)}
+  body.colorblind #healVin{background:radial-gradient(ellipse at center,transparent 55%,rgba(86,180,233,.45) 100%)}
+  body.colorblind #dmgDir i{background:radial-gradient(ellipse at 50% 100%,rgba(230,159,0,.96),transparent 70%)}
+  body.colorblind #scopeOv:before,body.colorblind #scopeOv:after{
+    background:rgba(240,228,66,.8)}
+  body.colorblind #radar{border-color:rgba(86,180,233,.65);
+    box-shadow:0 0 18px rgba(86,180,233,.28)}
+  /* com o preset ligado a prévia mostra o amarelo do preset; as
+     amostras da mira configurável esmaecem pra deixar claro que
+     a escolha fica guardada, só não está em exibição */
+  body.colorblind .chColors{opacity:.55}
+  /* v1.4.0: papel da arma/tutorial legíveis no preset
+     (amarelo/branco sobre fundo escuro, forma+texto) */
+  body.colorblind #weaponRole{color:#f0e442}
+  body.colorblind #tutorialStep{color:#f0e442}
+  body.colorblind #tutorialText b{color:#f0e442}
+  body.colorblind #tutorialSkipBtn{color:#fff;
+    border-color:#e69f00;background:rgba(32,14,2,.7)}
+  body.colorblind .upWeaponBtn .upWeaponRole{color:#f0e442}
+  body.colorblind .upgradeWeaponRole{color:#fff;
+    border-color:rgba(86,180,233,.55)}
+
+  /* ---------- v1.2.4 (item 35): robustez de tela ----------
+     Erro fatal e aviso de rotação são overlays próprios, acima de
+     menu/pausa/loja/toque, com botão de saída sempre visível —
+     nada de tela congelada silenciosa. */
+  #rotateOv,#fatalOv{position:fixed;inset:0;display:flex;align-items:center;
+    justify-content:center;padding:16px;
+    padding-bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)))}
+  #rotateOv{z-index:70;background:rgba(2,6,16,.72);backdrop-filter:blur(3px)}
+  #fatalOv{z-index:80;background:rgba(10,3,6,.88);backdrop-filter:blur(4px)}
+  /* confirmação de importação (v1.2.5): acima do menu, abaixo do
+     erro fatal; resumo do arquivo + substituir/cancelar */
+  #saveConfirmOv{position:fixed;inset:0;display:flex;align-items:center;
+    justify-content:center;padding:16px;z-index:75;
+    padding-bottom:calc(16px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));
+    background:rgba(2,6,16,.78);backdrop-filter:blur(3px)}
+  #rotateOv.hidden,#fatalOv.hidden,#saveConfirmOv.hidden{display:none}
+  .saveSummary{margin:14px auto 0;max-width:400px;text-align:left;
+    font-size:13.5px;line-height:1.65;color:#cfe8fa;
+    background:rgba(8,20,40,.6);border:1px solid rgba(56,224,255,.25);
+    border-radius:11px;padding:11px 15px}
+  .saveSummary b{color:#fde68a}
+  .saveConfirmBtns{display:flex;flex-direction:column;gap:10px;margin-top:18px}
+  .saveConfirmBtns .btnPlay{margin-top:0}
+  .robustPanel{width:min(460px,100%);max-height:calc(100dvh - 32px);overflow-y:auto;
+    text-align:center;border-radius:18px;padding:26px 24px 24px;
+    background:linear-gradient(165deg,rgba(10,22,46,.96),rgba(5,9,24,.97));
+    border:1px solid rgba(86,180,233,.55);
+    box-shadow:0 0 44px rgba(86,180,233,.25),0 24px 60px rgba(0,0,0,.65)}
+  #fatalOv .robustPanel{border-color:rgba(230,159,0,.65);
+    box-shadow:0 0 44px rgba(213,94,0,.3),0 24px 60px rgba(0,0,0,.65)}
+  .robustIcon{font-size:52px;line-height:1;color:#f0e442;
+    text-shadow:0 0 24px rgba(230,159,0,.8)}
+  #rotateOv .robustIcon{display:inline-block;animation:rotateHint 1.6s ease-in-out infinite}
+  @keyframes rotateHint{0%,100%{transform:rotate(0deg)}50%{transform:rotate(90deg)}}
+  .robustTitle{margin:10px 0 0;font-size:clamp(24px,6vw,34px);font-weight:900;
+    letter-spacing:.06em;color:#fff}
+  .robustText{margin:10px auto 0;max-width:380px;font-size:15px;line-height:1.55;color:#cfe8fa}
+  .robustDetail{margin:14px auto 0;max-width:380px;font-size:12px;line-height:1.45;
+    color:#f0c98a;word-break:break-word}
+  .robustPanel .btnPlay{margin-top:20px}
+  @media (prefers-reduced-motion:reduce){
+    #rotateOv .robustIcon{animation:none}
+  }
+</style>
+</head>

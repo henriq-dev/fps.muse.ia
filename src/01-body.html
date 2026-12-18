@@ -1,0 +1,663 @@
+<body class="overlayOpen">
+<div id="game"></div>
+
+<div id="hud">
+  <div id="hudHealth" class="plate">
+    <div id="techPortrait" aria-hidden="true"><svg viewBox="0 0 64 64" role="img" aria-label="Retrato do técnico">
+      <path d="M6 64c2-11 10-16 26-16s24 5 26 16z" fill="#0e7490"/>
+      <path d="M24 50l8 7 8-7-3-4H27z" fill="#e0f2fe"/>
+      <rect x="43" y="55" width="9" height="6" rx="1.5" fill="#fbbf24"/>
+      <rect x="27" y="40" width="10" height="9" rx="3" fill="#d99a68"/>
+      <circle cx="17" cy="30" r="4" fill="#f2c49b"/><circle cx="47" cy="30" r="4" fill="#f2c49b"/>
+      <rect x="18" y="12" width="28" height="34" rx="13" fill="#f2c49b"/>
+      <path d="M18 27c-1-11 5-17 14-17s15 6 14 17c-3-7-7-10-14-10s-11 3-14 10z" fill="#3b2a20"/>
+      <path d="M15 30c0-14 7-22 17-22s17 8 17 22" fill="none" stroke="#22d3ee" stroke-width="3.4" stroke-linecap="round"/>
+      <rect x="11" y="27" width="8" height="13" rx="3.5" fill="#155e75" stroke="#22d3ee" stroke-width="1.6"/>
+      <rect x="45" y="27" width="8" height="13" rx="3.5" fill="#155e75" stroke="#22d3ee" stroke-width="1.6"/>
+      <path d="M49 39c-1 5-5 7-11 7" fill="none" stroke="#22d3ee" stroke-width="2.4" stroke-linecap="round"/>
+      <circle cx="37" cy="46" r="2.2" fill="#a5f3fc"/>
+      <g fill="none" stroke="#164e63" stroke-width="1.8">
+        <rect x="21" y="27" width="9" height="7" rx="2"/><rect x="34" y="27" width="9" height="7" rx="2"/>
+        <path d="M30 30h4"/>
+      </g>
+      <circle cx="25.5" cy="30.5" r="1.5" fill="#1f2937"/><circle cx="38.5" cy="30.5" r="1.5" fill="#1f2937"/>
+      <path d="M32 33v4" stroke="#d99a68" stroke-width="1.8" stroke-linecap="round"/>
+      <path class="mouthOk" d="M27 41c3 2.4 7 2.4 10 0" fill="none" stroke="#9a3412" stroke-width="2.2" stroke-linecap="round"/>
+      <path class="mouthLow" d="M27 42.5c2-1.6 3.5 1.2 5 0s3-1.6 5 0" fill="none" stroke="#b91c1c" stroke-width="2.2" stroke-linecap="round"/>
+    </svg></div>
+    <div class="hpInfo">
+      <div class="lbl">INTEGRIDADE</div>
+      <div id="hpRow"><span id="hpNum" class="mono">100</span><span id="hpMax">/ 100</span></div>
+      <div id="hpBarWrap"><div id="hpBar"></div></div>
+      <div id="turboTag">⚡ CAFÉ 16GB ATIVO</div>
+    </div>
+  </div>
+  <div id="hudWave" class="plate">
+    <div id="waveNum">ONDA <b>1</b></div>
+    <div id="enemiesLeft">INIMIGOS: 0</div>
+  </div>
+  <div id="hudScore" class="plate">
+    <div id="scoreLbl">PONTOS</div>
+    <div id="scoreNum" class="mono">0</div>
+    <div id="challengeLine"></div>
+    <div id="comboNum"></div>
+  </div>
+  <div id="hudMission" class="plate">
+    <div id="missionTitle">MISSÃO</div>
+    <div id="missionDesc">Sobreviva à onda</div>
+  </div>
+  <div id="bossBarWrap">
+    <div id="bossName">CHEFÃO</div>
+    <div id="bossBarOuter"><div id="bossBar"></div></div>
+  </div>
+  <div id="edgeMarkers" aria-hidden="true">
+    <div class="edgeMarker" id="edgeMarker0"><span class="edgeGlyph">▲</span><small class="edgeDist"></small></div>
+    <div class="edgeMarker" id="edgeMarker1"><span class="edgeGlyph">▲</span><small class="edgeDist"></small></div>
+    <div class="edgeMarker" id="edgeMarker2"><span class="edgeGlyph">▲</span><small class="edgeDist"></small></div>
+    <div class="edgeMarker" id="edgeMarker3"><span class="edgeGlyph">▲</span><small class="edgeDist"></small></div>
+    <div class="edgeMarker" id="edgeMarker4"><span class="edgeGlyph">▲</span><small class="edgeDist"></small></div>
+    <div class="edgeMarker" id="edgeMarker5"><span class="edgeGlyph">◆</span><small class="edgeDist"></small></div>
+    <div class="edgeMarker" id="edgeMarker6"><span class="edgeGlyph">◆</span><small class="edgeDist"></small></div>
+  </div>
+  <canvas id="radar" width="236" height="236"></canvas>
+  <div id="diagOv" class="plate mono" aria-hidden="true"></div>
+  <div id="feed"></div>
+  <div id="crosshair">
+    <div class="ch" id="chT"></div><div class="ch" id="chB"></div>
+    <div class="ch" id="chL"></div><div class="ch" id="chR"></div><div class="ch" id="chDot"></div>
+  </div>
+  <div id="hitmarker"><span></span><span></span><span></span><span></span></div>
+  <div id="dmgNums"></div>
+  <div id="banner"><div id="bannerTitle">ONDA 1</div><div id="bannerSub">PREPARE-SE</div></div>
+  <div id="hudAmmo" class="plate">
+    <div id="weaponName">RIFLE DE PLASMA</div>
+    <div id="weaponRole">Versátil · média distância · 17 dano · 9,5/s · 90m</div>
+    <div id="ammoRow"><span id="ammoNum" class="mono">30</span><span id="ammoReserve" class="mono">/ 120</span></div>
+    <div id="reloadHint"></div>
+    <div id="weaponSlots">
+      <span class="wslot active" id="slot0" title="Rifle de Plasma — versátil, média distância">1 RIFLE</span>
+      <span class="wslot" id="slot1" title="Escopeta de Bits — curta distância, rajada">2 ESC</span>
+      <span class="wslot" id="slot2" title="Pistola de Suporte — reserva precisa, recarga rápida">3 PIST</span>
+      <span class="wslot" id="slot3" title="Metralhadora RGB — pressão, cadência máxima">4 SMG</span>
+      <span class="wslot" id="slot4" title="Rifle de Precisão — longa distância, perfura">5 SNIPER</span>
+      <span class="wslot" id="slot5" title="Lança-Pamonha — área explosiva">6 PAM</span>
+    </div>
+  </div>
+  <div id="hudAbility" class="plate">
+    <div class="abHead"><span>HABILIDADES</span><span class="abHelp">AJUDA NA PAUSA</span></div>
+    <div class="abRow">
+      <span class="abLbl">☕ CAFÉ 16GB<span class="key" data-key-label="ability">Q</span></span>
+      <div id="abilityBarWrap"><div id="abilityBar"></div></div>
+      <b class="abVal" id="abilityPct">0%</b>
+    </div>
+    <div class="abRow">
+      <span class="abLbl">💣 GRANADAS<span class="key" data-key-label="grenade">G</span></span>
+      <span id="grenadePips">●●●</span>
+      <b class="abVal">×<span id="grenadeNum">3</span></b>
+    </div>
+    <div class="abRow">
+      <span class="abLbl">⚡ DASH<span class="key" data-key-label="sprint">Shift</span></span>
+      <div id="dashBarWrap"><div id="dashBar" class="ready"></div></div>
+      <b class="abVal" id="dashState">PRONTO</b>
+    </div>
+  </div>
+  <div id="interactPrompt" class="plate"></div>
+  <div id="tutorialTip" class="plate" role="status" aria-live="polite">
+    <div id="tutorialStep">MINI TUTORIAL · 1/5</div>
+    <div id="tutorialText"></div>
+    <div id="tutorialBarWrap"><div id="tutorialBar"></div></div>
+    <button id="tutorialSkipBtn" type="button">⏭ PULAR TUTORIAL (T)</button>
+  </div>
+</div>
+<div id="achToast" role="status" aria-live="polite"></div>
+<div id="dmgVin"></div><div id="healVin"></div><div id="lowHp"></div>
+<div id="slowVin"></div><div id="fxVin"></div><div id="scopeOv"></div>
+<div id="dmgDir"><i></i></div>
+
+<div id="touchUI">
+  <div id="joyBase"><div id="joyKnob"></div></div>
+  <div class="tbtn" id="btnFire">◎<small>ATIRAR</small></div>
+  <div class="tbtn" id="btnJump">⬆<small>PULAR 2x</small></div>
+  <div class="tbtn" id="btnDash">⚡<small>DASH</small></div>
+  <div class="tbtn" id="btnMelee">🪛<small>CHAVE</small></div>
+  <div class="tbtn" id="btnReload">↻<small>RECAR.</small></div>
+  <div class="tbtn" id="btnSwap">⇄<small>ARMA</small></div>
+  <div class="tbtn" id="btnAim">⌖<small>MIRA</small></div>
+  <div class="tbtn" id="btnPauseT">❚❚</div>
+  <div class="tbtn" id="btnGrenade">💣<small>GRANADA</small></div>
+  <div class="tbtn" id="btnAbility">☕<small>LENTO</small></div>
+  <div class="tbtn" id="btnInteract">⇅<small>ELEVADOR</small></div>
+</div>
+
+<div id="touchEditBar">
+  <span>✥ Arraste os botões e o joystick pra onde quiser</span>
+  <button class="toggleBtn" id="touchEditReset">↺ Padrão</button>
+  <button class="toggleBtn on" id="touchEditDone">✓ Concluir</button>
+</div>
+
+<div id="replayBar" hidden>
+  <div id="replayTitle">👻 REPLAY</div>
+  <div id="replayCaption"></div>
+  <div id="replayCompare"></div>
+  <div id="replayStats"></div>
+  <div class="replayRow">
+    <button class="replayBtn" id="replayPlayBtn" aria-label="Pausar ou continuar o replay">❚❚</button>
+    <button class="replayBtn" id="replaySpeedBtn" aria-label="Velocidade do replay">1x</button>
+    <input type="range" id="replaySeek" min="0" max="1000" value="0" aria-label="Posição do replay">
+    <span id="replayTime">0:00 / 0:00</span>
+    <button class="replayBtn" id="replayCloseBtn" aria-label="Fechar o replay">✕</button>
+  </div>
+</div>
+
+<div class="overlay" id="menuOv">
+  <div class="panel">
+    <div class="kicker" id="versionKicker">FPS 3D · OFFLINE · PC E CELULAR · __VERSION__</div>
+    <h1 class="title">BUG HUNTER</h1>
+    <p class="subtitle">O datacenter surtou: bugs e robôs defeituosos tomaram a arena neon, a rua lá fora, o telhado — e o laboratório de backup também.<br>
+      Você é o técnico de plantão. <b>Pamonha</b> recupera a vida, <b>cafezinho de 16GB</b> dá munição, turbo e câmera lenta.</p>
+    <div class="menuPreviewLabel" id="menuPreviewLabel">PRÉVIA · ARMA · SKIN</div>
+    <div class="howto">
+      <div><kbd data-key-label="forward">W</kbd><kbd data-key-label="left">A</kbd><kbd data-key-label="back">S</kbd><kbd data-key-label="right">D</kbd> mover · <kbd data-key-label="sprint">Shift</kbd> segurar: correr</div>
+      <div><b>Mouse</b> mirar · <b>clique</b> atirar · <b>botão direito</b> mira precisa</div>
+      <div><kbd data-key-label="reload">R</kbd> recarregar · <kbd>1</kbd>–<kbd>6</kbd>/roda: 6 armas</div>
+      <div><kbd data-key-label="grenade">G</kbd> granada · <kbd data-key-label="ability">Q</kbd> cafezinho em câmera lenta</div>
+      <div><kbd data-key-label="melee">V</kbd> chave de fenda (corpo a corpo) · skins na loja entre ondas</div>
+      <div><kbd data-key-label="sprint">Shift</kbd> tocar: <b>dash</b> · <kbd data-key-label="jump">Espaço</kbd> pular 2x: pulo duplo</div>
+      <div><kbd data-key-label="interact">F</kbd> elevador: datacenter → Rua Neon → telhado → <b>laboratório de backup</b> · <kbd data-key-label="pause">P</kbd> pausa · <kbd data-key-label="sound">M</kbd> som</div>
+      <div>No celular: <b>joystick</b> + arrastar pra mirar · botões <b>⚡ DASH</b> e <b>🪛 CHAVE</b></div>
+      <div>Headshot vale <b>dano dobrado</b>. Sobreviva às ondas!</div>
+      <div>🎮 <b>Controle</b>: analógicos movem/miram · gatilhos atiram/miram · <b>A</b> pula e confirma</div>
+      <div>🦠 O <b>vírus replicante</b> (onda 3+) se divide em dois ao morrer — acerte o núcleo!</div>
+      <div>🎯 <b>Atirador de cobertura</b> (onda 4+) mira com laser laranja · 💣 <b>bug explosivo</b> detona ao morrer: ouça os bips e saia do raio!</div>
+      <div>👻 <b>Bug invisível</b> (onda 6+) some e aparece ao atacar ou tomar dano · 👑 ondas de <b>evento</b> (enxame, drones, elite, bônus) são anunciadas no início</div>
+      <div>🌧 <b>Clima dinâmico</b>: chuva variando na Rua Neon e no telhado, apagão com lanterna e amanhecer ao longo da partida</div>
+    </div>
+    <div class="padStatus" id="padStatusMenu">🎮 Controle: nenhum detectado — conecte e aperte um botão.</div>
+    <div class="optRow" style="margin-top:14px">
+      <span class="optLbl">MODO</span>
+      <div class="seg" id="modeSeg">
+        <button data-game-mode="normal" class="active">Normal · com loja</button>
+        <button data-game-mode="survival">Sobrevivência · sem loja</button>
+        <button data-game-mode="daily">📅 Desafio do dia</button>
+        <button data-game-mode="story">📖 História</button>
+      </div>
+    </div>
+    <div class="modeDesc" id="modeDesc">Modo normal: loja entre ondas pra upgrades e skins. Recorde próprio.</div>
+    <div class="rankBox" id="menuRankBox" hidden>
+      <div class="rankHead" id="menuRankHead">🏆 RANKING · SOBREVIVÊNCIA (neste aparelho)</div>
+      <div id="menuRankList"></div>
+    </div>
+    <div class="storyBox" id="storyBox" hidden>
+      <div class="storyHead">📖 HISTÓRIA · PROTOCOLO PAMONHA</div>
+      <div class="storyProgress" id="storyProgress"></div>
+      <div class="storyChapters" id="storyChapters"></div>
+      <button class="toggleBtn storyResetBtn" id="storyResetBtn">↺ Reiniciar progresso da história</button>
+    </div>
+    <div class="optRow">
+      <span class="optLbl">DIFICULDADE</span>
+      <div class="seg difficultySeg">
+        <button data-difficulty="easy">🌱 Fácil</button>
+        <button data-difficulty="normal" class="active">⚔ Normal</button>
+        <button data-difficulty="hard">🔥 Difícil</button>
+      </div>
+    </div>
+    <div class="modeDesc" id="diffDesc"></div>
+    <div class="optRow">
+      <span class="optLbl">GRÁFICOS</span>
+      <div class="seg" id="qualitySeg">
+        <button data-q="auto" class="active">Automática</button>
+        <button data-q="low">Baixa</button>
+        <button data-q="med">Média</button>
+        <button data-q="high">Alta</button>
+      </div>
+      <button class="btn btnGhost soundBtn" id="soundBtnMenu">🔊 Som ligado</button>
+    </div>
+
+    <div class="settings">
+      <h3>CONFIGURAÇÕES</h3>
+      <div class="setGrid">
+        <div class="setItem">
+          <label>Sensibilidade da mira <b data-setting-val="sens">1.0x</b></label>
+          <input type="range" min="40" max="220" step="5" value="100" data-setting="sens" aria-label="Sensibilidade da mira">
+          <label style="margin-top:8px">Sensibilidade no ADS <b data-setting-val="adsSens">1.00x</b></label>
+          <input type="range" min="40" max="180" step="5" value="100" data-setting="adsSens" aria-label="Sensibilidade no ADS">
+        </div>
+        <div class="setItem">
+          <label>Campo de visão (FOV) <b data-setting-val="fov">75°</b></label>
+          <input type="range" min="62" max="102" step="1" value="75" data-setting="fov" aria-label="Campo de visão">
+        </div>
+        <div class="setItem">
+          <label>Trava de FPS</label>
+          <div class="seg" data-setting-seg="fpsCap">
+            <button data-val="30">30</button><button data-val="60">60</button><button data-val="0">Livre</button>
+          </div>
+        </div>
+        <div class="setItem">
+          <label>Tela cheia</label>
+          <button class="toggleBtn" data-action="fullscreen">⛶ Tela cheia</button>
+        </div>
+        <div class="setItem">
+          <label>Mira assistida (celular)</label>
+          <button class="toggleBtn" data-setting-toggle="aimAssist">Mira assistida: ligada</button>
+        </div>
+        <div class="setItem">
+          <label>Vibração (celular e controle)</label>
+          <button class="toggleBtn" data-setting-toggle="vibrate">Vibração: ligada</button>
+        </div>
+        <div class="setItem">
+          <label>Sensibilidade do controle <b data-setting-val="padSens">1.00x</b></label>
+          <input type="range" min="40" max="220" step="5" value="100" data-setting="padSens" aria-label="Sensibilidade do controle">
+        </div>
+        <div class="setItem">
+          <label>Volume geral <b data-setting-val="audioVolume">100%</b></label>
+          <input type="range" min="0" max="100" step="5" value="100" data-setting="audioVolume" aria-label="Volume geral">
+          <label style="margin-top:8px">Volume da trilha <b data-setting-val="musicVolume">100%</b></label>
+          <input type="range" min="0" max="100" step="5" value="100" data-setting="musicVolume" aria-label="Volume da trilha">
+        </div>
+        <div class="setItem">
+          <label>Cor da mira</label>
+          <div class="seg chColors">
+            <button data-setting-color="cyan" style="--sw:#a5f3fc" aria-label="Mira ciano" title="Ciano"></button>
+            <button data-setting-color="green" style="--sw:#4ade80" aria-label="Mira verde" title="Verde"></button>
+            <button data-setting-color="yellow" style="--sw:#fde047" aria-label="Mira amarela" title="Amarelo"></button>
+            <button data-setting-color="red" style="--sw:#f87171" aria-label="Mira vermelha" title="Vermelho"></button>
+            <button data-setting-color="white" style="--sw:#ffffff" aria-label="Mira branca" title="Branco"></button>
+          </div>
+          <div class="chPreview" aria-hidden="true"><i class="pvT"></i><i class="pvB"></i><i class="pvL"></i><i class="pvR"></i><i class="pvDot"></i></div>
+          <label style="margin-top:8px">Acessibilidade de cores</label>
+          <button class="toggleBtn" data-setting-toggle="colorblind">Modo daltônico: desligado</button>
+        </div>
+        <div class="setItem">
+          <label>Tamanho da mira <b data-setting-val="chSize">11px</b></label>
+          <input type="range" min="6" max="20" step="1" value="11" data-setting="chSize" aria-label="Tamanho da mira">
+          <label style="margin-top:8px">Abertura da mira <b data-setting-val="chGap">7px</b></label>
+          <input type="range" min="2" max="18" step="1" value="7" data-setting="chGap" aria-label="Abertura da mira">
+        </div>
+        <div class="setItem">
+          <label>Mira no ADS (botão direito)</label>
+          <button class="toggleBtn" data-setting-toggle="chHideAds">Esconder no ADS: desligada</button>
+        </div>
+        <div class="setItem">
+          <label>Diagnóstico (FPS e draw calls)</label>
+          <button class="toggleBtn" data-setting-toggle="diag">Diagnóstico: desligado</button>
+        </div>
+        <div class="setItem">
+          <label>Brilho neon (bloom seletivo, gráficos altos)</label>
+          <button class="toggleBtn" data-setting-toggle="bloom">Bloom: ligado</button>
+        </div>
+        <div class="setItem">
+          <label>Tutorial jogável (30–60s, sem recorde)</label>
+          <button class="toggleBtn" data-action="tutorialReplay">▶ Tutorial jogável agora · 30–60s</button>
+        </div>
+        <div class="setItem setItemWide">
+          <label>Teclas do teclado (clique e aperte a nova tecla)</label>
+          <div class="keyBindGrid"></div>
+          <div class="backupNote">Conflito <b>troca</b> as teclas das duas ações — ninguém fica sem tecla. Setas, <b>E</b> (cafezinho), <b>Esc</b> (pausa) e <b>1–6</b> (armas) são fixas. <b>Esc</b> cancela a captura.</div>
+          <div class="backupBtns">
+            <button class="toggleBtn" data-action="keysReset">↺ Restaurar teclas padrão</button>
+          </div>
+          <div class="backupStatus keyBindStatus" role="status" aria-live="polite"></div>
+        </div>
+        <div class="setItem">
+          <label>Sensibilidade por arma <b data-setting-val="weaponSens">1.00x</b></label>
+          <div class="seg weaponSensSeg">
+            <button data-weapon-sens="rifle">Rifle</button><button data-weapon-sens="shotgun">Esc.</button><button data-weapon-sens="pistol">Pist.</button><button data-weapon-sens="smg">SMG</button><button data-weapon-sens="sniper">Prec.</button><button data-weapon-sens="launcher">Pam.</button>
+          </div>
+          <input type="range" min="50" max="160" step="5" value="100" data-setting="weaponSens" aria-label="Sensibilidade da arma selecionada" style="margin-top:8px">
+          <div class="backupNote">Multiplica a sensibilidade geral (e a de ADS) só nesta arma. 1.00x é o comportamento de sempre.</div>
+        </div>
+        <div class="setItem">
+          <label>Tamanho dos botões (celular) <b data-setting-val="touchScale">100%</b></label>
+          <input type="range" min="75" max="135" step="5" value="100" data-setting="touchScale" aria-label="Tamanho dos botões do celular">
+          <label style="margin-top:8px">Opacidade dos botões <b data-setting-val="touchOpacity">100%</b></label>
+          <input type="range" min="35" max="100" step="5" value="100" data-setting="touchOpacity" aria-label="Opacidade dos botões do celular">
+          <div class="backupBtns" style="margin-top:8px">
+            <button class="toggleBtn" data-action="touchEdit">✥ Reposicionar botões</button>
+            <button class="toggleBtn" data-action="touchReset">↺ Layout padrão</button>
+          </div>
+        </div>
+        <div class="setItem setItemWide">
+          <label>Backup do progresso</label>
+          <div class="backupBtns">
+            <button class="toggleBtn" id="exportSaveBtn">⬇ Exportar save (JSON)</button>
+            <button class="toggleBtn" id="importSaveBtn">⬆ Importar save (JSON)</button>
+          </div>
+          <div class="backupNote">O arquivo guarda recordes, ranking com nome, desafio do dia, skins, estatísticas, conquistas e configurações (teclas, layout dos botões, sensibilidade por arma, volumes, progresso da história e controle inclusos). Importar pede confirmação antes de substituir o progresso deste aparelho.</div>
+          <div class="backupStatus" id="backupStatus" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+    <details class="controlsHelp">
+      <summary>⌨ CONTROLES</summary>
+      <div class="controlsGrid">
+        <div><kbd data-key-label="forward">W</kbd><kbd data-key-label="left">A</kbd><kbd data-key-label="back">S</kbd><kbd data-key-label="right">D</kbd> mover · <kbd data-key-label="sprint">Shift</kbd> segurar: correr</div>
+        <div><b>Mouse</b> mirar · <b>clique</b> atirar · <b>botão direito</b> mira precisa</div>
+        <div><kbd data-key-label="reload">R</kbd> recarregar · <kbd>1</kbd>–<kbd>6</kbd>/roda: 6 armas</div>
+        <div><kbd data-key-label="ability">Q</kbd> café 16GB: câmera lenta · <kbd data-key-label="grenade">G</kbd> granada</div>
+        <div><kbd data-key-label="sprint">Shift</kbd> tocar: <b>dash</b> · <kbd data-key-label="jump">Espaço</kbd> pular 2x: pulo duplo</div>
+        <div><kbd data-key-label="melee">V</kbd> chave de fenda (corpo a corpo)</div>
+        <div><kbd data-key-label="interact">F</kbd> elevador · <kbd data-key-label="shop">L</kbd> loja · <kbd data-key-label="pause">P</kbd> pausa · <kbd data-key-label="sound">M</kbd> som</div>
+        <div>No celular: <b>joystick</b> + arrastar pra mirar · botões <b>⚡ DASH</b> e <b>🪛 CHAVE</b></div>
+        <div>🎮 Controle: <b>RT</b> atirar · <b>LT</b> mirar · <b>A</b> pular/confirmar · <b>B</b> dash</div>
+        <div>🎮 <b>X</b> recarregar · <b>Y</b> elevador · <b>LB</b> granada · <b>RB</b> trocar arma · <b>Start</b> pausa</div>
+        <div>🎮 <b>L3</b> correr · <b>R3</b> chave · <b>D-pad ↑</b> cafezinho · <b>←/→</b> trocar arma · menus: D-pad + <b>A</b></div>
+      </div>
+    </details>
+    <button class="btn btnPlay" id="playBtn">▶&nbsp; ENTRAR NA ARENA</button>
+    <button class="btn btnGhost" id="tutorialBtn" style="margin-top:10px">🎓 TUTORIAL JOGÁVEL · 30–60s · SEM RECORDE</button>
+    <button class="btn btnGhost" id="installBtn" hidden style="margin-top:10px">⬇ Instalar o Bug Hunter neste aparelho</button>
+    <div class="bestLine" id="bestLineMenu">Recorde: <b>0</b> pontos</div>
+    <details class="controlsHelp" id="profileBox">
+      <summary id="profileSummary">🏆 PERFIL DO TÉCNICO</summary>
+      <div class="profileNameRow">
+        <label for="playerNameInput">Nome no ranking</label>
+        <input class="nameInput" id="playerNameInput" type="text"
+          maxlength="12" autocomplete="off" autocapitalize="characters"
+          spellcheck="false" placeholder="Ex.: HENRIQUE">
+      </div>
+      <div class="profileNote">Nome ou iniciais estilo arcade (até 12 caracteres): entra nas próximas entradas do ranking de sobrevivência. Entradas antigas sem nome continuam valendo como TÉCNICO.</div>
+      <div class="profileGrid" id="profileStats"></div>
+      <div class="achHead" id="achHead">CONQUISTAS</div>
+      <div class="achGrid" id="achList"></div>
+    </details>
+    <details class="controlsHelp challengeBox" id="challengeBox">
+      <summary>🎯 DESAFIO ASSÍNCRONO + REPLAY FANTASMA</summary>
+      <div class="backupNote">Sem servidor: o código carrega modo, dificuldade, seed (ou a data/regra do desafio do dia), capítulo e a <b>meta a bater</b>. Quem colar joga com a <b>mesma fila de ondas</b> (evento, composição e ordem) — portal de nascimento, drops, clima e IA continuam fora da seed, como no desafio do dia. Recordes não são tocados: código de outra data não grava recorde do dia e capítulo de desafio não avança teu progresso da história.</div>
+      <div class="challengePending" id="challengePending" hidden></div>
+      <label class="backupNote" for="challengeCodeInput" style="display:block;margin-top:10px">Cola aqui o código que te mandaram:</label>
+      <textarea class="challengeCode" id="challengeCodeInput" rows="3" spellcheck="false" autocomplete="off" placeholder="BH2.…"></textarea>
+      <div class="challengeBtns">
+        <button class="toggleBtn" id="challengeReadBtn">🔎 Ler código</button>
+        <button class="toggleBtn on" id="challengeAcceptBtn" hidden>🎯 Aceitar desafio</button>
+        <button class="toggleBtn" id="challengeCancelBtn" hidden>✕ Cancelar desafio aceito</button>
+      </div>
+      <div class="challengeSummary" id="challengeSummary"></div>
+      <div class="backupStatus" id="challengeStatus" role="status" aria-live="polite"></div>
+      <label class="backupNote" for="challengeMyCode" style="display:block;margin-top:10px">Teu código da última partida (manda pra alguém bater tua meta):</label>
+      <textarea class="challengeCode" id="challengeMyCode" rows="3" readonly spellcheck="false" placeholder="Jogue uma partida pra gerar teu código"></textarea>
+      <div class="challengeBtns">
+        <button class="toggleBtn" id="challengeCopyBtn" disabled>⧉ Copiar meu código</button>
+        <button class="toggleBtn" id="challengeGhostBtn" disabled>👻 Assistir replay fantasma</button>
+      </div>
+      <div class="backupNote" id="challengeLastNote"></div>
+      <div class="backupNote">O replay fantasma refaz <b>caminho, mira, vida, arma e eventos principais</b> da última partida no mapa de verdade. Não é vídeo nem ressimulação: os inimigos não voltam, porque portal, drops, clima e IA nunca fizeram parte da seed.</div>
+    </details>
+  </div>
+</div>
+
+<div class="overlay hidden" id="pauseOv">
+  <div class="panel">
+    <div class="kicker">SISTEMA EM ESPERA</div>
+    <h2 class="panelTitle">PAUSADO</h2>
+    <p class="subtitle" id="pauseStats">Onda 1 · 0 pontos</p>
+    <div class="padStatus" id="padStatusPause">🎮 Controle: nenhum detectado — conecte e aperte um botão.</div>
+    <div class="optRow">
+      <span class="optLbl">DIFICULDADE</span>
+      <div class="seg difficultySeg">
+        <button data-difficulty="easy">🌱 Fácil</button>
+        <button data-difficulty="normal">⚔ Normal</button>
+        <button data-difficulty="hard">🔥 Difícil</button>
+      </div>
+    </div>
+    <div class="modeDesc" id="diffDescP"></div>
+    <div class="optRow">
+      <span class="optLbl">GRÁFICOS</span>
+      <div class="seg" id="qualitySegP">
+        <button data-q="auto">Automática</button>
+        <button data-q="low">Baixa</button>
+        <button data-q="med">Média</button>
+        <button data-q="high">Alta</button>
+      </div>
+      <button class="btn btnGhost soundBtn" id="soundBtnPause">🔊 Som ligado</button>
+    </div>
+
+    <div class="settings">
+      <h3>CONFIGURAÇÕES</h3>
+      <div class="setGrid">
+        <div class="setItem">
+          <label>Sensibilidade da mira <b data-setting-val="sens">1.0x</b></label>
+          <input type="range" min="40" max="220" step="5" value="100" data-setting="sens" aria-label="Sensibilidade da mira">
+          <label style="margin-top:8px">Sensibilidade no ADS <b data-setting-val="adsSens">1.00x</b></label>
+          <input type="range" min="40" max="180" step="5" value="100" data-setting="adsSens" aria-label="Sensibilidade no ADS">
+        </div>
+        <div class="setItem">
+          <label>Campo de visão (FOV) <b data-setting-val="fov">75°</b></label>
+          <input type="range" min="62" max="102" step="1" value="75" data-setting="fov" aria-label="Campo de visão">
+        </div>
+        <div class="setItem">
+          <label>Trava de FPS</label>
+          <div class="seg" data-setting-seg="fpsCap">
+            <button data-val="30">30</button><button data-val="60">60</button><button data-val="0">Livre</button>
+          </div>
+        </div>
+        <div class="setItem">
+          <label>Tela cheia</label>
+          <button class="toggleBtn" data-action="fullscreen">⛶ Tela cheia</button>
+        </div>
+        <div class="setItem">
+          <label>Mira assistida (celular)</label>
+          <button class="toggleBtn" data-setting-toggle="aimAssist">Mira assistida: ligada</button>
+        </div>
+        <div class="setItem">
+          <label>Vibração (celular e controle)</label>
+          <button class="toggleBtn" data-setting-toggle="vibrate">Vibração: ligada</button>
+        </div>
+        <div class="setItem">
+          <label>Sensibilidade do controle <b data-setting-val="padSens">1.00x</b></label>
+          <input type="range" min="40" max="220" step="5" value="100" data-setting="padSens" aria-label="Sensibilidade do controle">
+        </div>
+        <div class="setItem">
+          <label>Volume geral <b data-setting-val="audioVolume">100%</b></label>
+          <input type="range" min="0" max="100" step="5" value="100" data-setting="audioVolume" aria-label="Volume geral">
+          <label style="margin-top:8px">Volume da trilha <b data-setting-val="musicVolume">100%</b></label>
+          <input type="range" min="0" max="100" step="5" value="100" data-setting="musicVolume" aria-label="Volume da trilha">
+        </div>
+        <div class="setItem">
+          <label>Cor da mira</label>
+          <div class="seg chColors">
+            <button data-setting-color="cyan" style="--sw:#a5f3fc" aria-label="Mira ciano" title="Ciano"></button>
+            <button data-setting-color="green" style="--sw:#4ade80" aria-label="Mira verde" title="Verde"></button>
+            <button data-setting-color="yellow" style="--sw:#fde047" aria-label="Mira amarela" title="Amarelo"></button>
+            <button data-setting-color="red" style="--sw:#f87171" aria-label="Mira vermelha" title="Vermelho"></button>
+            <button data-setting-color="white" style="--sw:#ffffff" aria-label="Mira branca" title="Branco"></button>
+          </div>
+          <div class="chPreview" aria-hidden="true"><i class="pvT"></i><i class="pvB"></i><i class="pvL"></i><i class="pvR"></i><i class="pvDot"></i></div>
+          <label style="margin-top:8px">Acessibilidade de cores</label>
+          <button class="toggleBtn" data-setting-toggle="colorblind">Modo daltônico: desligado</button>
+        </div>
+        <div class="setItem">
+          <label>Tamanho da mira <b data-setting-val="chSize">11px</b></label>
+          <input type="range" min="6" max="20" step="1" value="11" data-setting="chSize" aria-label="Tamanho da mira">
+          <label style="margin-top:8px">Abertura da mira <b data-setting-val="chGap">7px</b></label>
+          <input type="range" min="2" max="18" step="1" value="7" data-setting="chGap" aria-label="Abertura da mira">
+        </div>
+        <div class="setItem">
+          <label>Mira no ADS (botão direito)</label>
+          <button class="toggleBtn" data-setting-toggle="chHideAds">Esconder no ADS: desligada</button>
+        </div>
+        <div class="setItem">
+          <label>Diagnóstico (FPS e draw calls)</label>
+          <button class="toggleBtn" data-setting-toggle="diag">Diagnóstico: desligado</button>
+        </div>
+        <div class="setItem">
+          <label>Brilho neon (bloom seletivo, gráficos altos)</label>
+          <button class="toggleBtn" data-setting-toggle="bloom">Bloom: ligado</button>
+        </div>
+        <div class="setItem">
+          <label>Tutorial jogável (30–60s, sem recorde)</label>
+          <button class="toggleBtn" data-action="tutorialReplay">▶ Tutorial jogável agora · 30–60s</button>
+        </div>
+        <div class="setItem setItemWide">
+          <label>Teclas do teclado (clique e aperte a nova tecla)</label>
+          <div class="keyBindGrid"></div>
+          <div class="backupNote">Conflito <b>troca</b> as teclas das duas ações — ninguém fica sem tecla. Setas, <b>E</b> (cafezinho), <b>Esc</b> (pausa) e <b>1–6</b> (armas) são fixas. <b>Esc</b> cancela a captura.</div>
+          <div class="backupBtns">
+            <button class="toggleBtn" data-action="keysReset">↺ Restaurar teclas padrão</button>
+          </div>
+          <div class="backupStatus keyBindStatus" role="status" aria-live="polite"></div>
+        </div>
+        <div class="setItem">
+          <label>Sensibilidade por arma <b data-setting-val="weaponSens">1.00x</b></label>
+          <div class="seg weaponSensSeg">
+            <button data-weapon-sens="rifle">Rifle</button><button data-weapon-sens="shotgun">Esc.</button><button data-weapon-sens="pistol">Pist.</button><button data-weapon-sens="smg">SMG</button><button data-weapon-sens="sniper">Prec.</button><button data-weapon-sens="launcher">Pam.</button>
+          </div>
+          <input type="range" min="50" max="160" step="5" value="100" data-setting="weaponSens" aria-label="Sensibilidade da arma selecionada" style="margin-top:8px">
+          <div class="backupNote">Multiplica a sensibilidade geral (e a de ADS) só nesta arma. 1.00x é o comportamento de sempre.</div>
+        </div>
+        <div class="setItem">
+          <label>Tamanho dos botões (celular) <b data-setting-val="touchScale">100%</b></label>
+          <input type="range" min="75" max="135" step="5" value="100" data-setting="touchScale" aria-label="Tamanho dos botões do celular">
+          <label style="margin-top:8px">Opacidade dos botões <b data-setting-val="touchOpacity">100%</b></label>
+          <input type="range" min="35" max="100" step="5" value="100" data-setting="touchOpacity" aria-label="Opacidade dos botões do celular">
+          <div class="backupBtns" style="margin-top:8px">
+            <button class="toggleBtn" data-action="touchEdit">✥ Reposicionar botões</button>
+            <button class="toggleBtn" data-action="touchReset">↺ Layout padrão</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <details class="controlsHelp">
+      <summary>⌨ CONTROLES</summary>
+      <div class="controlsGrid">
+        <div><kbd data-key-label="forward">W</kbd><kbd data-key-label="left">A</kbd><kbd data-key-label="back">S</kbd><kbd data-key-label="right">D</kbd> mover · <kbd data-key-label="sprint">Shift</kbd> segurar: correr</div>
+        <div><b>Mouse</b> mirar · <b>clique</b> atirar · <b>botão direito</b> mira precisa</div>
+        <div><kbd data-key-label="reload">R</kbd> recarregar · <kbd>1</kbd>–<kbd>6</kbd>/roda: 6 armas</div>
+        <div><kbd data-key-label="ability">Q</kbd> café 16GB: câmera lenta · <kbd data-key-label="grenade">G</kbd> granada</div>
+        <div><kbd data-key-label="sprint">Shift</kbd> tocar: <b>dash</b> · <kbd data-key-label="jump">Espaço</kbd> pular 2x: pulo duplo</div>
+        <div><kbd data-key-label="melee">V</kbd> chave de fenda (corpo a corpo)</div>
+        <div><kbd data-key-label="interact">F</kbd> elevador · <kbd data-key-label="shop">L</kbd> loja · <kbd data-key-label="pause">P</kbd> pausa · <kbd data-key-label="sound">M</kbd> som</div>
+        <div>No celular: <b>joystick</b> + arrastar pra mirar · botões <b>⚡ DASH</b> e <b>🪛 CHAVE</b></div>
+        <div>🎮 Controle: <b>RT</b> atirar · <b>LT</b> mirar · <b>A</b> pular/confirmar · <b>B</b> dash</div>
+        <div>🎮 <b>X</b> recarregar · <b>Y</b> elevador · <b>LB</b> granada · <b>RB</b> trocar arma · <b>Start</b> pausa</div>
+        <div>🎮 <b>L3</b> correr · <b>R3</b> chave · <b>D-pad ↑</b> cafezinho · <b>←/→</b> trocar arma · menus: D-pad + <b>A</b></div>
+      </div>
+    </details>
+    <div class="btnCol">
+      <button class="btn btnPlay" id="resumeBtn" style="margin-top:6px">▶&nbsp; CONTINUAR</button>
+      <button class="btn btnGhost" id="restartBtnP">↻ Reiniciar partida</button>
+      <button class="btn btnGhost" id="pauseTutorialSkipBtn" hidden>⏭ Pular tutorial</button>
+      <button class="btn btnGhost" id="menuBtnP">Voltar ao menu</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="overOv">
+  <div class="panel">
+    <div class="kicker" style="color:#fca5a5">CONEXÃO PERDIDA</div>
+    <h2 class="panelTitle" style="text-shadow:0 0 24px rgba(239,68,68,.8)">GAME OVER</h2>
+    <p class="subtitle" id="overQuote">Os bugs venceram dessa vez, técnico.</p>
+    <div class="statsGrid">
+      <div class="stat"><div class="v mono" id="stScore">0</div><div class="k">PONTOS</div></div>
+      <div class="stat"><div class="v mono" id="stWave">1</div><div class="k">ONDA</div></div>
+      <div class="stat"><div class="v mono" id="stKills">0</div><div class="k">ABATES</div></div>
+      <div class="stat"><div class="v mono" id="stAcc">0%</div><div class="k">PRECISÃO</div></div>
+      <div class="stat"><div class="v mono" id="stTime">0:00</div><div class="k">TEMPO</div></div>
+      <div class="stat"><div class="v mono" id="stHead">0</div><div class="k">HEADSHOTS</div></div>
+      <div class="stat"><div class="v mono" id="stDamage">0</div><div class="k">DANO CAUSADO</div></div>
+      <div class="stat"><div class="v mono" id="stBest">0</div><div class="k">RECORDE</div></div>
+    </div>
+    <div class="bestLine" id="bestLineOver">Recorde: <b>0</b> pontos</div>
+    <div class="rankBox" id="overRankBox" hidden>
+      <div class="rankHead" id="overRankHead">🏆 RANKING · SOBREVIVÊNCIA (neste aparelho)</div>
+      <div id="overRankList"></div>
+      <div class="profileNameRow">
+        <label for="overPlayerName">Seu nome no ranking</label>
+        <input class="nameInput" id="overPlayerName" type="text"
+          maxlength="12" autocomplete="off" autocapitalize="characters"
+          spellcheck="false" placeholder="Ex.: HENRIQUE">
+      </div>
+      <div class="profileNote" id="overNameNote">Editar aqui atualiza esta entrada e as próximas. Dá pra trocar depois no perfil do menu.</div>
+    </div>
+    <div class="overTip" id="overTip"></div>
+    <div class="rankBox" id="overWeaponsBox" hidden>
+      <div class="rankHead" id="overWeaponsHead">🎯 PRECISÃO POR ARMA NESTA PARTIDA</div>
+      <div id="overWeaponsList"></div>
+    </div>
+    <div class="rankBox" id="overCompareBox" hidden>
+      <div class="rankHead">📊 ESTA PARTIDA × ANTERIOR</div>
+      <div id="overCompareList"></div>
+      <div class="backupNote" id="overCompareNote"></div>
+    </div>
+    <div class="rankBox" id="overChallengeBox">
+      <div class="rankHead">🎯 DESAFIO ASSÍNCRONO · TUA PARTIDA</div>
+      <div class="backupNote" id="overChallengeLine">Manda o código abaixo pra alguém jogar a mesma fila de ondas e tentar bater tua meta — sem servidor, só colar no menu.</div>
+      <textarea class="challengeCode" id="overCode" rows="3" readonly spellcheck="false" style="margin-top:8px"></textarea>
+      <div class="challengeBtns">
+        <button class="toggleBtn" id="overCopyBtn" disabled>⧉ Copiar código</button>
+        <button class="toggleBtn" id="overGhostBtn" disabled>👻 Replay fantasma</button>
+      </div>
+      <div class="backupStatus" id="overChallengeStatus" role="status" aria-live="polite"></div>
+    </div>
+    <div class="btnCol">
+      <button class="btn btnPlay" id="againBtn" style="margin-top:6px">↻&nbsp; JOGAR DE NOVO</button>
+      <button class="btn btnGhost" id="menuBtnO">Voltar ao menu</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="shopOv">
+  <div class="panel">
+    <div class="kicker">ENTRE ONDAS · GASTE SEUS PONTOS</div>
+    <h2 class="panelTitle">LOJA DO TÉCNICO</h2>
+    <p class="subtitle" id="shopSub">Próxima onda chegando…</p>
+    <div id="shopPoints">0 pontos</div>
+    <div id="shopGrid"></div>
+    <div class="skinHead">🔧 UPGRADES DE ARMA · VALEM NESTA PARTIDA</div>
+    <div class="upgradeWeapons" id="upgradeWeapons"></div>
+    <div class="upgradeWeaponRole" id="upgradeWeaponRole" role="status"></div>
+    <div id="upgradeGrid"></div>
+    <div class="upgradeNote">Escolha a arma e a trilha (dano, cadência/recarga, pente, reserva) — 5 níveis cada, preço sobe por nível. Zeram na próxima partida; na sobrevivência não há loja, mas o chefão dropa uma <b>arma rara</b> temporária. Teclas: <b>A/D</b> trocam a arma, <b>Z X C V</b> compram as trilhas.</div>
+    <div class="skinHead">🎨 SKINS DAS ARMAS · PERMANENTES</div>
+    <div id="skinGrid"></div>
+    <div class="btnCol">
+      <button class="btn btnPlay" id="shopContinueBtn" style="margin-top:6px">▶&nbsp; PRÓXIMA ONDA</button>
+      <button class="btn btnGhost" id="shopElevatorBtn">⇅ Usar elevador (trocar de mapa)</button>
+    </div>
+  </div>
+</div>
+
+<div class="overlay hidden" id="storyOv">
+  <div class="panel">
+    <div class="kicker" id="storyKicker">HISTÓRIA · PROTOCOLO PAMONHA</div>
+    <h2 class="panelTitle" id="storyTitle">Capítulo</h2>
+    <div class="storyText" id="storyText"></div>
+    <div class="storyObjective" id="storyObjective"></div>
+    <div class="bestLine" id="storyStats"></div>
+    <div class="btnCol">
+      <button class="btn btnPlay" id="storyPrimaryBtn" style="margin-top:6px">▶&nbsp; CONTINUAR</button>
+      <button class="btn btnGhost" id="storySecondaryBtn">Voltar ao menu</button>
+    </div>
+  </div>
+</div>
+
+<div id="errBox"></div>
+<div id="rotateOv" class="hidden" role="dialog" aria-modal="true" aria-labelledby="rotateTitle">
+  <div class="robustPanel">
+    <div class="robustIcon" aria-hidden="true">⟳</div>
+    <h2 class="robustTitle" id="rotateTitle">Gire o celular</h2>
+    <p class="robustText">Nesta tela estreita em retrato o HUD de combate não cabe sem sobrepor os botões. Em paisagem a arena fica inteira na tela.</p>
+    <button class="btn btnPlay" id="rotateContinueBtn">Continuar em retrato</button>
+  </div>
+</div>
+<div id="fatalOv" class="hidden" role="alertdialog" aria-modal="true" aria-labelledby="fatalTitle" aria-describedby="fatalText">
+  <div class="robustPanel">
+    <div class="robustIcon" aria-hidden="true">⚠</div>
+    <h2 class="robustTitle" id="fatalTitle">Algo deu errado</h2>
+    <p class="robustText" id="fatalText">O jogo travou. Recarregue a página para tentar de novo — seu recorde e suas configurações ficam salvos neste aparelho.</p>
+    <div class="robustDetail mono" id="fatalDetail"></div>
+    <button class="btn btnPlay" id="fatalReloadBtn">↻ Recarregar o jogo</button>
+  </div>
+</div>
+<div id="saveConfirmOv" class="hidden" role="alertdialog" aria-modal="true" aria-labelledby="saveConfirmTitle" aria-describedby="saveConfirmText">
+  <div class="robustPanel">
+    <div class="robustIcon" aria-hidden="true">💾</div>
+    <h2 class="robustTitle" id="saveConfirmTitle">Importar save?</h2>
+    <p class="robustText" id="saveConfirmText">Este arquivo vai <b>substituir</b> o progresso salvo neste aparelho. Não dá pra desfazer — se quiser, exporte o save atual antes.</p>
+    <div class="saveSummary" id="saveConfirmSummary"></div>
+    <div class="saveConfirmBtns">
+      <button class="btn btnPlay" id="saveConfirmYes">Substituir meu progresso</button>
+      <button class="btn btnGhost" id="saveConfirmNo">Cancelar</button>
+    </div>
+  </div>
+</div>
+<input type="file" id="importSaveFile" accept=".json,application/json" hidden aria-hidden="true" tabindex="-1">

@@ -1,0 +1,183 @@
+BUG HUNTER - ATUALIZACOES
+=========================
+
+Versao atual entregue: v1.4.6
+Regra: aplicar os itens pendentes na ordem da lista (do mais facil ao mais dificil),
+1 a 2 itens por entrega, testando cada versao. Este arquivo e atualizado a cada
+entrega, marcando o que foi feito, o que esta em andamento e o que falta.
+
+FEITO
+-----
+[x] v1.0.0 - Base jogavel single-file offline: PC/Mobile, 6 armas, ondas,
+    chefao, elevador, loja e configuracoes.
+[x] v1.0.1 - Item 1 do checklist: FPS cap mobile e trava de pulo do mouse.
+[x] v1.0.1 - Item 2 do checklist: buffer de input semiautomatico (0,15s).
+[x] v1.0.2 - Mescla da v17 do Henrique como base, com 4 regressoes corrigidas.
+[x] v1.0.3 - Melhorias visuais nas 6 armas e em todos os inimigos/chefao.
+[x] v1.0.4 - Correcao da mira/ADS e recalibracao do brilho no modo Alta.
+[x] v1.0.5 - Organizacao do codigo: 27 secoes numeradas com indice, CONFIG
+    central e save versionado com migracao.
+[x] v1.0.5 - Organizacao das pastas: bug-hunter/ com HTML, CHECKLIST.md,
+    ROADMAP.md, ATUALIZACOES.txt e zip por versao.
+[x] v1.0.6 - Item 1 do roadmap: mira configuravel (5 cores, tamanho,
+    abertura, esconder no ADS, previa ao vivo, salvo no perfil).
+[x] v1.0.6 - Item 2 do roadmap: feedback de tiro (hitmarker, numero de dano
+    flutuante agregado, som de headshot, flash do inimigo).
+[x] v1.0.7 - Item 3 do roadmap: retrato do tecnico no HUD + estatisticas de
+    fim de partida (tempo, headshots, dano, recorde).
+[x] v1.0.7 - Item 4 do roadmap / Item 3 do checklist: probabilidades e
+    suavizacoes independentes de FPS, identicos a 60 FPS.
+[x] v1.0.8 - Item 5 do roadmap / Item 4 do checklist: controle de vozes do
+    audio (teto de 24, prioridades, limpeza, pausa sem rajada).
+[x] v1.0.8 - Item 6 do roadmap: overlay de diagnostico opcional salvo no
+    perfil, sincronizado entre menu e pausa.
+[x] v1.0.9 - Item 7 do roadmap / Item 5 do checklist: particulas com
+    indices ativos, sem varrer os 1.400 slots.
+[x] v1.0.9 - Item 8 do roadmap / Item 6 do checklist: pre-aquecimento da
+    Rua Neon fora do combate, com estado restaurado.
+[x] v1.1.0 - Item 9 do roadmap / Item 7 do checklist: HUD e radar
+    orientados a mudancas (dirty flags, radar ~11 Hz).
+[x] v1.1.0 - Item 10 do roadmap: dash (toque no Shift ou botao mobile) e
+    pulo duplo, com cooldown no HUD.
+[x] v1.1.1 - Item 11 do roadmap: arma corpo a corpo (chave de fenda com V
+    ou botao mobile, dano 85, cooldown 0,55s).
+[x] v1.1.1 - Item 12 do roadmap: skins das armas na loja (neon, carbono e
+    pamonha dourada), permanentes no save.
+[x] v1.1.2 - Item 13 do roadmap / Item 8 do checklist: eliminacao de
+    alocacoes temporarias nos caminhos quentes do loop.
+[x] v1.1.2 - Item 14 do roadmap / Item 9 do checklist: cache de alvos de
+    tiro e linha de visao por segmento x AABB.
+[x] v1.1.3 - Item 15 do roadmap: virus replicante da onda 3 que se divide
+    em dois minis, uma geracao so.
+[x] v1.1.3 - Item 16 do roadmap: modo sobrevivencia sem loja, ondas
+    diretas e ranking local top 5.
+[x] v1.1.4 - Item 17 do roadmap: desafio do dia offline com 5 regras
+    rotativas pela data e recorde por dia.
+[x] v1.1.4 - Item 18 do roadmap / Item 10 do checklist: fisica fixa
+    60 Hz e varredura de projeteis por segmento.
+[x] v1.1.5 - Item 19 do roadmap / Item 11 do checklist: sombras e luzes
+    reduzidas com pool fixo por mapa.
+[x] v1.1.5 - Item 20 do roadmap / Item 12 do checklist: qualidade
+    adaptativa com resolucao dinamica 60-100%.
+[x] v1.1.6 - Item 21 do roadmap: maquina de estados explicita com tabela
+    de transicoes.
+[x] v1.1.6 - Item 22 do roadmap: entrada unificada, mesmos comandos para
+    teclado, mouse e toque.
+[x] v1.1.7 - Item 23 do roadmap: clima e hora dinamicos (chuva, apagao
+    com lanterna, amanhecer).
+[x] v1.1.7 - Item 24 do roadmap / Item 13 do checklist: pool de
+    projeteis, granadas e pickups.
+[x] v1.1.8 - Item 25 do roadmap / Item 14 do checklist: pool completo
+    de inimigos e barras de vida.
+[x] v1.1.8 - Correcao de HUD: bloco unico de habilidades, ajuda fora
+    do combate, HUD esmaecido atras dos paineis.
+[x] v1.1.9 - Item 26 do roadmap: terceiro mapa, telhado do datacenter,
+    elevador em ciclo pelos 3 mapas.
+[x] v1.2.0 - Item 27 do roadmap / Item 15 do checklist: batching e
+    instancing da cena estatica dos 3 mapas.
+[x] v1.2.1 - Item 28 do roadmap: HUD do celular em paisagem sem
+    sobreposicao.
+[x] v1.2.1 - Item 29 do roadmap: icone SVG, theme-color e gancho de
+    teste so com ?test.
+[x] v1.2.2 - Item 30 do roadmap: seletor de dificuldade com recordes
+    separados por dificuldade.
+[x] v1.2.2 - Item 31 do roadmap: mini tutorial na primeira partida.
+[x] v1.2.3 - Item 32 do roadmap: feedback rapido (hit-stop, tom dos
+    tiros e dica no game over).
+[x] v1.2.3 - Item 33 do roadmap: estatisticas de vida inteira, combo
+    e precisao por arma.
+[x] v1.2.4 - Item 34 do roadmap: modo daltonico e sensibilidade
+    de ADS.
+[x] v1.2.4 - Item 35 do roadmap: robustez de tela (erro amigavel,
+    girar celular e pausa ao perder foco).
+[x] v1.2.5 - Item 36 do roadmap: desafio do dia deterministico com
+    seed na fila de inimigos.
+[x] v1.2.5 - Item 37 do roadmap: backup do progresso e validacao
+    do save.
+[x] v1.2.6 - Item 38 do roadmap: teste automatico no projeto
+    (?smoke no jogo e tests/smoke.js, 144/144).
+[x] v1.2.6 - Item 39 do roadmap: draw calls medidos por passe no
+    diagnostico.
+[x] v1.2.7 - Item 40 do roadmap: conquistas, perfil e ranking
+    com nome.
+[x] v1.2.7 - Item 41 do roadmap: suporte a controle (Gamepad API).
+[x] v1.2.8 - Item 42 do roadmap: curva de dificuldade e eventos
+    de onda.
+[x] v1.2.8 - Item 43 do roadmap: variedade de inimigos (atirador
+    de cobertura, invisivel temporario e explosivo).
+[x] v1.2.9 - Item 44 do roadmap: upgrades de arma e arma rara
+    de chefao.
+[x] v1.2.9 - Item 45 do roadmap: chefao com fases por faixa de
+    vida.
+[x] v1.3.0 - Item 46 do roadmap: controles personalizaveis
+    (rebind, layout touch e sensibilidade por arma).
+[x] v1.3.0 - Item 47 do roadmap: instancing dinamico. Onda cheia
+    a vista caiu de ~1400 para 451-511 draws; meta <250 NAO
+    fechou nesse pior caso. Resta: batches vivos por entidade,
+    cena estatica, sombra e pos fixo.
+[x] v1.3.1 - Item 48 do roadmap: audio espacial e trilha
+    dinamica.
+[x] v1.3.1 - Item 49 do roadmap: modo historia curto (5
+    capitulos) e mapa 4, Laboratorio de Backup.
+[x] v1.3.2 - Item 50 do roadmap: replay fantasma e codigo de
+    desafio assincrono BH2.
+[x] v1.3.2 - Item 51 do roadmap: modulos em src/ + build.js
+    gerando o HTML unico byte a byte; const/let gradual.
+[x] v1.3.3 - Item 52 do roadmap: peso -10,9% e PWA instalavel
+    opcional sem quebrar o arquivo unico offline.
+[x] v1.3.3 - Item 53 do roadmap: IA em equipe, LOD e oclusao
+    por zonas. Meta <250 draws a vista segue nao fechada.
+[x] v1.3.4 - Auditoria: build gera index.html identico ao jogo
+    para deploy na raiz, PWA ajustado (manifest/sw) e ROADMAP
+    limpo (lista consolidada virou Fase 5). Sem gameplay novo.
+[x] v1.3.5 - Auditoria: validate-final-syntax, package.json e
+    probe real de boot/partida (?test, 13/13 no Chromium, save
+    restaurado byte a byte). Smoke 736/736.
+[x] v1.3.6 - Auditoria: cenarios de performance reproduziveis
+    (?test=perf) e teste de PWA offline (?test=pwa), com scripts
+    e metas por perfil. Smoke 798/798. Primeira medicao dos
+    perfis em navegador/aparelho real ainda pendente.
+[x] v1.3.7 - Auditoria: modulos 03 e 27 divididos por
+    responsabilidade (HTML igual, so a string de versao) e
+    TESTES-MANUAIS.md com matriz de aparelhos.
+[x] v1.3.8 - Auditoria: robustez de save/importacao (fixtures
+    v2-v13, JSON hostil saneado) e revisao de innerHTML.
+    Smoke 893/893.
+[x] v1.3.9 - Auditoria: objetivo legivel no HUD, marcadores de
+    borda discretos e causa predominante no game over.
+    Smoke 925/925.
+[x] v1.4.0 - Auditoria: tutorial jogavel guiado isolado dos
+    recordes e papel/numeros claros das 6 armas.
+    Smoke 958/958.
+[x] v1.4.1 - Auditoria: dificuldade por pressao +-10% declarada
+    (fora do desafio do dia e BH2) e comparacao das ultimas
+    2 execucoes. Smoke 1022/1022. Fila da auditoria fechada.
+[x] v1.4.2 - P1 chefaoes corrigido: grupo explicito nos builders,
+    spawn dos 4 chefaoes com fases no probe, gates
+    release:static/browser e versao estatica limpa.
+[x] v1.4.3 - Pacote Visual 1: materiais, texturas procedurais,
+    chao/paredes, decals, assinatura por mapa e impactos.
+    Smoke 1049/1049.
+[x] v1.4.4 - Pacote Visual 2: silhuetas, dano visual, fases de
+    chefao, efeitos por arma e personalidade das armas.
+    Draws por entidade identicos. Smoke 1100/1100.
+[x] v1.4.5 - Pacote Visual 3: skyline, ceu, detalhe proximo,
+    fachadas variadas, reflexos falsos e menu vivo.
+    Smoke 1129/1129.
+[x] v1.4.6 - Pacote Visual 4: orcamento por subsistema, FX
+    instanciado, AO falso, bloom seletivo e perfis.
+    Smoke 1175/1175. Fase visual fechada.
+
+EM ANDAMENTO
+------------
+(nenhuma - fila aprovada concluida; item 54 e fora da caixa e
+so entra com pedido explicito do Henrique)
+
+PROXIMA ENTREGA
+---------------
+Nenhuma entrega automatica: restam medicao em aparelho real,
+meta de draws e item 54 so com pedido do Henrique.
+
+PENDENTE (Fase 5, item 54)
+------------------------------
+[ ] 54. Extras fora da caixa, só com pedido explícito.
